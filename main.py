@@ -145,12 +145,66 @@ def save_action(payload: ActionIn, db: Session = Depends(get_db)):
     db.add(action)
     db.commit()
     db.refresh(action)
+
+    # ── Apply supplier update to Part records ──────────────
+    if payload.type == "SupplierShift" and payload.partCode and payload.supplierId:
+        cust = db.query(Customer).filter(Customer.name == payload.customer).first()
+        if cust:
+            part = db.query(Part).filter(
+                Part.customerId == cust.id,
+                Part.itemCode == payload.partCode,
+            ).first()
+            if part:
+                part.supplier = payload.supplierId
+                db.commit()
+
+    elif (
+        payload.type == "AIRecommendation"
+        and payload.action == "APPROVE"
+        and payload.affectedParts
+        and payload.supplierId
+    ):
+        cust = db.query(Customer).filter(Customer.name == payload.customer).first()
+        if cust:
+            for code in payload.affectedParts:
+                part = db.query(Part).filter(
+                    Part.customerId == cust.id,
+                    Part.itemCode == code,
+                ).first()
+                if part:
+                    part.supplier = payload.supplierId
+            db.commit()
+
     return {"id": action.id, "ts": action.ts}
 
 
 @app.get("/api/actions")
 def get_actions(db: Session = Depends(get_db)):
     actions = db.query(Action).order_by(Action.id.desc()).all()
+    result = []
+    for a in actions:
+        d = row_to_dict(a)
+        if d.get("affectedParts"):
+            d["affectedParts"] = json.loads(d["affectedParts"])
+        result.append(d)
+    return result
+
+
+# ── Part Actions (user-entered steps per part) ─────────
+
+@app.get("/api/part-actions")
+def get_part_actions(customer: str, partCode: str, db: Session = Depends(get_db)):
+    """Return all PartAction records for a specific part+customer, newest first."""
+    actions = (
+        db.query(Action)
+        .filter(
+            Action.type == "ActionSteps",
+            Action.customer == customer,
+            Action.partCode == partCode,
+        )
+        .order_by(Action.id.desc())
+        .all()
+    )
     result = []
     for a in actions:
         d = row_to_dict(a)
