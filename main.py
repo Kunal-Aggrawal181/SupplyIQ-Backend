@@ -192,6 +192,34 @@ def get_actions(db: Session = Depends(get_db)):
 
 # ── Part Actions (user-entered steps per part) ─────────
 
+class PartActionsUpdate(BaseModel):
+    customer: str
+    partCode: str
+    steps: list
+
+
+@app.put("/api/part-actions", status_code=200)
+def update_part_actions(payload: PartActionsUpdate, db: Session = Depends(get_db)):
+    """Replace all ActionSteps for a part+customer with the provided steps list."""
+    db.query(Action).filter(
+        Action.type == "ActionSteps",
+        Action.customer == payload.customer,
+        Action.partCode == payload.partCode,
+    ).delete()
+    if payload.steps:
+        action = Action(
+            type="ActionSteps",
+            label=f"Take Action: {payload.partCode}",
+            partCode=payload.partCode,
+            customer=payload.customer,
+            affectedParts=json.dumps(payload.steps),
+            ts=datetime.utcnow().isoformat(),
+        )
+        db.add(action)
+    db.commit()
+    return {"steps": payload.steps}
+
+
 @app.get("/api/part-actions")
 def get_part_actions(customer: str, partCode: str, db: Session = Depends(get_db)):
     """Return all PartAction records for a specific part+customer, newest first."""
