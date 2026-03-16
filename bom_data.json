@@ -1,0 +1,484 @@
+[
+  {
+    "customer_id": "CUST-HCI",
+    "part_item_code": "61025856",
+    "categories": [
+      {
+        "name": "AAEL HL HB + Driver",
+        "items": [
+          {
+            "sr_no": 1,
+            "item_description": "Cap_100nf 50V 0805",
+            "reference_designators": "C1",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12019858"],
+            "alternate_parts": [
+              { "manufacturer": "Kemet / AVX",  "mfr_part_no": "C0805C104K5RACAUTO / 08055C104K4T2A" },
+              { "manufacturer": "Taiyo Yuden",  "mfr_part_no": "UMK212B7104KGHT" },
+              { "manufacturer": "Murata",        "mfr_part_no": "GCM21BR71H104KA37L" }
+            ]
+          },
+          {
+            "sr_no": 2,
+            "item_description": "Cap_100nf 50V 0603",
+            "reference_designators": "C2,C9,C12,C15,C16,C17,C18",
+            "quantity_per_pcb": 7,
+            "uom": "NOS",
+            "sap_codes": ["12021051"],
+            "alternate_parts": [
+              { "manufacturer": "AVX",   "mfr_part_no": "06035C104K4T2A" },
+              { "manufacturer": "Yageo", "mfr_part_no": "AC0603KRX7R9BB104" },
+              { "manufacturer": "KEMET", "mfr_part_no": "C0603C104K5RACAUTO" }
+            ]
+          },
+          {
+            "sr_no": 3,
+            "item_description": "Cap_4.7uF 50V 1206",
+            "reference_designators": "C4,C6,C10,C14",
+            "quantity_per_pcb": 4,
+            "uom": "NOS",
+            "sap_codes": ["12018849", "12020043"],
+            "alternate_parts": [
+              { "manufacturer": "Taiyo Yuden", "mfr_part_no": "UMK316AC7475KLHTE" },
+              { "manufacturer": "KEMET",       "mfr_part_no": "C1206C475K5RACAUTO" },
+              { "manufacturer": "MURATA",      "mfr_part_no": "GCM31CC71H475KA03L" }
+            ]
+          },
+          {
+            "sr_no": 4,
+            "item_description": "Cap_10uF 25V 0805",
+            "reference_designators": "C3,C5,C7,C8,C11,C13",
+            "quantity_per_pcb": 6,
+            "uom": "NOS",
+            "sap_codes": ["12021052"],
+            "alternate_parts": [
+              { "manufacturer": "Murata",  "mfr_part_no": "GRM21BC81E106KE18L" },
+              { "manufacturer": "Samsung", "mfr_part_no": "CL21A106KAYNNNE" },
+              { "manufacturer": "TDK",     "mfr_part_no": "C2012X5R1E106K085AC" }
+            ]
+          },
+          {
+            "sr_no": 5,
+            "item_description": "Res_10K 1% 0402",
+            "reference_designators": "R1,R2,R3,R4",
+            "quantity_per_pcb": 4,
+            "uom": "NOS",
+            "sap_codes": ["12022011"],
+            "alternate_parts": [
+              { "manufacturer": "Yageo",     "mfr_part_no": "RC0402FR-0710KL" },
+              { "manufacturer": "Vishay",    "mfr_part_no": "CRCW040210K0FKED" },
+              { "manufacturer": "Panasonic", "mfr_part_no": "ERJ-2RKF1002X" }
+            ]
+          },
+          {
+            "sr_no": 6,
+            "item_description": "Res_4.7K 1% 0402",
+            "reference_designators": "R5,R6",
+            "quantity_per_pcb": 2,
+            "uom": "NOS",
+            "sap_codes": ["12022012"],
+            "alternate_parts": [
+              { "manufacturer": "Yageo",  "mfr_part_no": "RC0402FR-074K7L" },
+              { "manufacturer": "Vishay", "mfr_part_no": "CRCW04024K70FKED" }
+            ]
+          },
+          {
+            "sr_no": 7,
+            "item_description": "IC_LED Driver HV9910B",
+            "reference_designators": "U1",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12030100"],
+            "alternate_parts": [
+              { "manufacturer": "Microchip", "mfr_part_no": "HV9910BG-G" },
+              { "manufacturer": "Supertex",  "mfr_part_no": "HV9910LG-G" }
+            ]
+          },
+          {
+            "sr_no": 8,
+            "item_description": "Inductor_100uH 1.5A 0630",
+            "reference_designators": "L1",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12025501"],
+            "alternate_parts": [
+              { "manufacturer": "Bourns",  "mfr_part_no": "SRR6028-101Y" },
+              { "manufacturer": "Murata",  "mfr_part_no": "LQH31CN100K33L" },
+              { "manufacturer": "Vishay",  "mfr_part_no": "IHLP2525CZERR10M11" }
+            ]
+          },
+          {
+            "sr_no": 9,
+            "item_description": "Diode_Schottky 40V 1A SOD123",
+            "reference_designators": "D1,D2",
+            "quantity_per_pcb": 2,
+            "uom": "NOS",
+            "sap_codes": ["12027801"],
+            "alternate_parts": [
+              { "manufacturer": "ON Semi",    "mfr_part_no": "SS14-E3/61T" },
+              { "manufacturer": "Vishay",     "mfr_part_no": "SS14-M3/84A" },
+              { "manufacturer": "Diodes Inc", "mfr_part_no": "B140-13-F" }
+            ]
+          },
+          {
+            "sr_no": 10,
+            "item_description": "Transistor_MOSFET N-Ch 30V SOT23",
+            "reference_designators": "Q1",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12028950"],
+            "alternate_parts": [
+              { "manufacturer": "ON Semi",  "mfr_part_no": "2N7002ET1G" },
+              { "manufacturer": "Vishay",   "mfr_part_no": "SI2302CDS-T1-GE3" },
+              { "manufacturer": "Nexperia", "mfr_part_no": "BSS138PW,115" }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+
+  {
+    "customer_id": "CUST-HCI",
+    "part_item_code": "61035831",
+    "categories": [
+      {
+        "name": "Power Supply Unit",
+        "items": [
+          {
+            "sr_no": 1,
+            "item_description": "Cap_470uF 35V Electrolytic",
+            "reference_designators": "C20,C21",
+            "quantity_per_pcb": 2,
+            "uom": "NOS",
+            "sap_codes": ["12031001"],
+            "alternate_parts": [
+              { "manufacturer": "Nichicon",  "mfr_part_no": "UPW1V471MHD6" },
+              { "manufacturer": "Panasonic", "mfr_part_no": "EEUFM1V471" },
+              { "manufacturer": "Rubycon",   "mfr_part_no": "35ZL471MEFC10X23" }
+            ]
+          },
+          {
+            "sr_no": 2,
+            "item_description": "Reg_LM7805 5V TO-220",
+            "reference_designators": "U2",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12032100"],
+            "alternate_parts": [
+              { "manufacturer": "ST Micro",  "mfr_part_no": "L7805CV" },
+              { "manufacturer": "ON Semi",   "mfr_part_no": "MC7805CTGOS" },
+              { "manufacturer": "Fairchild", "mfr_part_no": "LM7805ACT" }
+            ]
+          },
+          {
+            "sr_no": 3,
+            "item_description": "Fuse_2A 250V SMD 1206",
+            "reference_designators": "F1",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12033005"],
+            "alternate_parts": [
+              { "manufacturer": "Littelfuse", "mfr_part_no": "0452002.MR" },
+              { "manufacturer": "Bel Fuse",   "mfr_part_no": "0ZCF0200FF2G" },
+              { "manufacturer": "Bourns",     "mfr_part_no": "MF-SM200-2" }
+            ]
+          },
+          {
+            "sr_no": 4,
+            "item_description": "Transformer_Flyback 12V 1.5W",
+            "reference_designators": "T1",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12034200"],
+            "alternate_parts": [
+              { "manufacturer": "Wurth", "mfr_part_no": "750343638" },
+              { "manufacturer": "TDK",   "mfr_part_no": "B65812J0000R087" }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+
+  {
+    "customer_id": "CUST-HCI",
+    "part_item_code": "61038819",
+    "categories": [
+      {
+        "name": "Microcontroller Board",
+        "items": [
+          {
+            "sr_no": 1,
+            "item_description": "IC_MCU STM32F103C8T6 LQFP48",
+            "reference_designators": "U3",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12040001"],
+            "alternate_parts": [
+              { "manufacturer": "ST Micro", "mfr_part_no": "STM32F103C8T6" },
+              { "manufacturer": "ST Micro", "mfr_part_no": "STM32F103CBT6" }
+            ]
+          },
+          {
+            "sr_no": 2,
+            "item_description": "Crystal_8MHz SMD 3225",
+            "reference_designators": "Y1",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12040100"],
+            "alternate_parts": [
+              { "manufacturer": "Abracon",  "mfr_part_no": "ABM3-8.000MHZ-D2Y-T" },
+              { "manufacturer": "TXC Corp", "mfr_part_no": "7M-8.000MAAJ-T" },
+              { "manufacturer": "NDK",      "mfr_part_no": "NX3225SA-8.000M-EXS00A" }
+            ]
+          },
+          {
+            "sr_no": 3,
+            "item_description": "Connector_USB-B Mini 5-Pin SMD",
+            "reference_designators": "J1",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12041500"],
+            "alternate_parts": [
+              { "manufacturer": "Molex",    "mfr_part_no": "0548190589" },
+              { "manufacturer": "Amphenol", "mfr_part_no": "10104110-0001LF" },
+              { "manufacturer": "TE Conn.", "mfr_part_no": "1734034-2" }
+            ]
+          },
+          {
+            "sr_no": 4,
+            "item_description": "Res_100R 1% 0402",
+            "reference_designators": "R10,R11,R12",
+            "quantity_per_pcb": 3,
+            "uom": "NOS",
+            "sap_codes": ["12022015"],
+            "alternate_parts": [
+              { "manufacturer": "Yageo",     "mfr_part_no": "RC0402FR-07100RL" },
+              { "manufacturer": "Vishay",    "mfr_part_no": "CRCW0402100RFKED" },
+              { "manufacturer": "Panasonic", "mfr_part_no": "ERJ-2RKF1000X" }
+            ]
+          },
+          {
+            "sr_no": 5,
+            "item_description": "LED_Red 0603 SMD",
+            "reference_designators": "LED1,LED2",
+            "quantity_per_pcb": 2,
+            "uom": "NOS",
+            "sap_codes": ["12045001"],
+            "alternate_parts": [
+              { "manufacturer": "Kingbright", "mfr_part_no": "APT1608EC" },
+              { "manufacturer": "Lite-On",    "mfr_part_no": "LTST-C190KRKT" },
+              { "manufacturer": "Wurth",      "mfr_part_no": "150060RS75000" }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "LED Driver Stage",
+        "items": [
+          {
+            "sr_no": 1,
+            "item_description": "IC_LED Driver HV9910B",
+            "reference_designators": "U4",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12030100"],
+            "alternate_parts": [
+              { "manufacturer": "Microchip", "mfr_part_no": "HV9910BG-G" },
+              { "manufacturer": "Supertex",  "mfr_part_no": "HV9910LG-G" }
+            ]
+          },
+          {
+            "sr_no": 2,
+            "item_description": "Inductor_47uH 2A 0630",
+            "reference_designators": "L2",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12025502"],
+            "alternate_parts": [
+              { "manufacturer": "Bourns", "mfr_part_no": "SRR6028-470Y" },
+              { "manufacturer": "Murata", "mfr_part_no": "LQH31CN470K33L" }
+            ]
+          },
+          {
+            "sr_no": 3,
+            "item_description": "Cap_100nf 50V 0603",
+            "reference_designators": "C22,C23",
+            "quantity_per_pcb": 2,
+            "uom": "NOS",
+            "sap_codes": ["12021051"],
+            "alternate_parts": [
+              { "manufacturer": "AVX",   "mfr_part_no": "06035C104K4T2A" },
+              { "manufacturer": "Yageo", "mfr_part_no": "AC0603KRX7R9BB104" },
+              { "manufacturer": "KEMET", "mfr_part_no": "C0603C104K5RACAUTO" }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+
+  {
+    "customer_id": "CUST-MSIL",
+    "part_item_code": "62011006",
+    "categories": [
+      {
+        "name": "Display Driver Board",
+        "items": [
+          {
+            "sr_no": 1,
+            "item_description": "IC_Display Driver SSD1306",
+            "reference_designators": "U1",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12050001"],
+            "alternate_parts": [
+              { "manufacturer": "Solomon Systech", "mfr_part_no": "SSD1306Z" },
+              { "manufacturer": "Raystar",         "mfr_part_no": "RS0010-GFE-3" }
+            ]
+          },
+          {
+            "sr_no": 2,
+            "item_description": "Cap_10uF 10V 0402",
+            "reference_designators": "C1,C2,C3",
+            "quantity_per_pcb": 3,
+            "uom": "NOS",
+            "sap_codes": ["12021053"],
+            "alternate_parts": [
+              { "manufacturer": "Murata",  "mfr_part_no": "GRM155R61A106ME15D" },
+              { "manufacturer": "Samsung", "mfr_part_no": "CL05A106MQ5NUNE" },
+              { "manufacturer": "TDK",     "mfr_part_no": "C1005X5R1A106K050BB" }
+            ]
+          },
+          {
+            "sr_no": 3,
+            "item_description": "Res_1K 1% 0402",
+            "reference_designators": "R1,R2",
+            "quantity_per_pcb": 2,
+            "uom": "NOS",
+            "sap_codes": ["12022013"],
+            "alternate_parts": [
+              { "manufacturer": "Yageo",     "mfr_part_no": "RC0402FR-071KL" },
+              { "manufacturer": "Vishay",    "mfr_part_no": "CRCW04021K00FKED" },
+              { "manufacturer": "Panasonic", "mfr_part_no": "ERJ-2RKF1001X" }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+
+  {
+    "customer_id": "CUST-TML",
+    "part_item_code": "63021003",
+    "categories": [
+      {
+        "name": "Thermal Sensing Module",
+        "items": [
+          {
+            "sr_no": 1,
+            "item_description": "IC_Temp Sensor NTC 10K B3950",
+            "reference_designators": "RT1,RT2",
+            "quantity_per_pcb": 2,
+            "uom": "NOS",
+            "sap_codes": ["12060001"],
+            "alternate_parts": [
+              { "manufacturer": "Murata",    "mfr_part_no": "NCP15WB473F03RC" },
+              { "manufacturer": "Vishay",    "mfr_part_no": "NTCLE100E3103JB0" },
+              { "manufacturer": "Panasonic", "mfr_part_no": "ERT-J1VR103J" }
+            ]
+          },
+          {
+            "sr_no": 2,
+            "item_description": "Op-Amp LM358 SOIC-8",
+            "reference_designators": "U1",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12061001"],
+            "alternate_parts": [
+              { "manufacturer": "TI",       "mfr_part_no": "LM358DR" },
+              { "manufacturer": "ON Semi",  "mfr_part_no": "LM358MNG" },
+              { "manufacturer": "ST Micro", "mfr_part_no": "LM358DT" }
+            ]
+          },
+          {
+            "sr_no": 3,
+            "item_description": "Res_10K 1% 0603",
+            "reference_designators": "R1,R2,R3,R4,R5",
+            "quantity_per_pcb": 5,
+            "uom": "NOS",
+            "sap_codes": ["12022016"],
+            "alternate_parts": [
+              { "manufacturer": "Yageo",  "mfr_part_no": "RC0603FR-0710KL" },
+              { "manufacturer": "Vishay", "mfr_part_no": "CRCW060310K0FKEA" }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+
+  {
+    "customer_id": "CUST-KIA",
+    "part_item_code": "64031001",
+    "categories": [
+      {
+        "name": "HVAC Control PCB",
+        "items": [
+          {
+            "sr_no": 1,
+            "item_description": "IC_MCU STM32G031K8T6 LQFP32",
+            "reference_designators": "U1",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12040002"],
+            "alternate_parts": [
+              { "manufacturer": "ST Micro", "mfr_part_no": "STM32G031K8T6" },
+              { "manufacturer": "ST Micro", "mfr_part_no": "STM32G031K6T6" }
+            ]
+          },
+          {
+            "sr_no": 2,
+            "item_description": "Cap_100nf 50V 0402",
+            "reference_designators": "C1,C2,C3,C4,C5",
+            "quantity_per_pcb": 5,
+            "uom": "NOS",
+            "sap_codes": ["12021054"],
+            "alternate_parts": [
+              { "manufacturer": "Murata",  "mfr_part_no": "GRM155R71H104KE14D" },
+              { "manufacturer": "TDK",     "mfr_part_no": "CGA2B3X7R1H104K050BB" },
+              { "manufacturer": "Samsung", "mfr_part_no": "CL05B104KO5NNNC" }
+            ]
+          },
+          {
+            "sr_no": 3,
+            "item_description": "Connector_10-Pin FPC 0.5mm",
+            "reference_designators": "J1",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12041501"],
+            "alternate_parts": [
+              { "manufacturer": "Molex",    "mfr_part_no": "5051101001" },
+              { "manufacturer": "Amphenol", "mfr_part_no": "G800ZR10S0HR-RC" },
+              { "manufacturer": "TE Conn.", "mfr_part_no": "1-84952-0" }
+            ]
+          },
+          {
+            "sr_no": 4,
+            "item_description": "Crystal_16MHz SMD 3225",
+            "reference_designators": "Y1",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12040101"],
+            "alternate_parts": [
+              { "manufacturer": "Abracon",  "mfr_part_no": "ABM3-16.000MHZ-D2Y-T" },
+              { "manufacturer": "TXC Corp", "mfr_part_no": "7M-16.000MAAJ-T" }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]
