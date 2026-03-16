@@ -20,9 +20,9 @@ if db.query(Kpi).count() > 0:
 # ── KPIs ──────────────────────────────────────────────────
 db.add(Kpi(
     id=1,
-    totalParts=26, greenParts=12, yellowParts=8, redParts=6,
-    totalDispatchValue="₹98.5L", dispatchChange="+4.2%",
-    avgOnTime="82%", activeSuppliers=4, openAlerts=3,
+    totalParts=34, greenParts=15, yellowParts=11, redParts=8,
+    totalDispatchValue="₹126.9L", dispatchChange="+5.1%",
+    avgOnTime="83%", activeSuppliers=4, openAlerts=3,
 ))
 
 # ── Base dispatch parts (Honda) ───────────────────────────
@@ -44,7 +44,8 @@ DISPATCH_PARTS = [
 honda = Customer(id="CUST-HCI", name="Honda Cars India", shortName="Honda", code="HCI", color="#6366f1", totalParts=11, green=5, yellow=3, red=3, totalValue="₹42.8L", onTime="82%", project="SOP", contactPerson="Rajesh Mehta")
 maruti = Customer(id="CUST-MSIL", name="Maruti Suzuki India Ltd", shortName="Maruti", code="MSIL", color="#0ea5e9", totalParts=8, green=5, yellow=2, red=1, totalValue="₹31.2L", onTime="93%", project="SOP", contactPerson="Anita Sharma")
 tata = Customer(id="CUST-TML", name="Tata Motors Ltd", shortName="Tata", code="TML", color="#f59e0b", totalParts=7, green=2, yellow=3, red=2, totalValue="₹24.5L", onTime="71%", project="SOP", contactPerson="Vikram Patel")
-db.add_all([honda, maruti, tata])
+kia = Customer(id="CUST-KIA", name="Kia India", shortName="Kia", code="KIA", color="#22c55e", totalParts=8, green=3, yellow=3, red=2, totalValue="₹28.4L", onTime="85%", project="SOP", contactPerson="Suresh Kumar")
+db.add_all([honda, maruti, tata, kia])
 
 # ── Honda parts (all 11 base parts) ──────────────────────
 for p in DISPATCH_PARTS:
@@ -78,6 +79,21 @@ tata_parts = [
 ]
 for i, p in enumerate(tata_parts, start=1):
     db.add(Part(customerId="CUST-TML", sno=i, **{k: v for k, v in p.items() if k != "sno"}))
+
+# ── Kia parts ─────────────────────────────────────────────
+# scheduleN values 400–550 give a visible plan-vs-forecast gap (~8–11 units/month)
+kia_parts = [
+    dict(sno=1, itemCode="64031001", project="SOP", supplier="LIL",   desc="A/C CONTROL MODULE - SELTOS",   opening=480, scheduleN=480, dispatched=500, perDayPlan=22, tillDatePlan=22, gap=478,  balance=-20,  pct=104, status="green",  leadTime=14, unitCost=142, moq=300),
+    dict(sno=2, itemCode="64031002", project="SOP", supplier="Osram", desc="LED CLUSTER UNIT - SONET",       opening=360, scheduleN=360, dispatched=375, perDayPlan=16, tillDatePlan=16, gap=359,  balance=-15,  pct=104, status="green",  leadTime=12, unitCost=149, moq=200),
+    dict(sno=3, itemCode="64031003", project="SOP", supplier="LIL",   desc="HVAC DISPLAY MODULE - CARENS",   opening=540, scheduleN=540, dispatched=555, perDayPlan=25, tillDatePlan=25, gap=530,  balance=-15,  pct=103, status="green",  leadTime=16, unitCost=138, moq=400),
+    dict(sno=4, itemCode="64031004", project="SOP", supplier="LIL",   desc="THERMAL MGT CTRL - EV6",        opening=420, scheduleN=420, dispatched=310, perDayPlan=19, tillDatePlan=19, gap=38,   balance=110,  pct=74,  status="yellow", leadTime=18, unitCost=145, moq=200),
+    dict(sno=5, itemCode="64031005", project="SOP", supplier="Osram", desc="AMBIENT LIGHT CTRL - CARNIVAL",  opening=500, scheduleN=500, dispatched=380, perDayPlan=23, tillDatePlan=23, gap=20,   balance=120,  pct=76,  status="yellow", leadTime=14, unitCost=149, moq=300),
+    dict(sno=6, itemCode="64031006", project="SOP", supplier="LIL",   desc="COMPRESSOR MODULE - SPORTAGE",   opening=460, scheduleN=460, dispatched=330, perDayPlan=21, tillDatePlan=21, gap=15,   balance=130,  pct=72,  status="yellow", leadTime=16, unitCost=142, moq=200),
+    dict(sno=7, itemCode="64031007", project="SOP", supplier="LIL",   desc="PCB CONTROL UNIT - NIRO EV",    opening=400, scheduleN=400, dispatched=0,   perDayPlan=18, tillDatePlan=18, gap=-18,  balance=400,  pct=0,   status="red",    leadTime=21, unitCost=140, moq=100),
+    dict(sno=8, itemCode="64031008", project="SOP", supplier="Osram", desc="SENSOR ASSY - EV9",              opening=550, scheduleN=550, dispatched=28,  perDayPlan=25, tillDatePlan=25, gap=-22,  balance=522,  pct=5,   status="red",    leadTime=20, unitCost=149, moq=200),
+]
+for p in kia_parts:
+    db.add(Part(customerId="CUST-KIA", **p))
 
 # ── Suppliers ─────────────────────────────────────────────
 db.add_all([
