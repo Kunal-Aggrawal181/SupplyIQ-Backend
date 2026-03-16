@@ -1,4 +1,5 @@
-from sqlalchemy import Column, Integer, String, Float, Text, ForeignKey
+from sqlalchemy import Column, Integer, String, Float, Text, ForeignKey, UniqueConstraint
+from sqlalchemy.orm import relationship
 from database import Base
 
 
@@ -123,3 +124,85 @@ class Action(Base):
     supplierId = Column(String, nullable=True)
     quantity = Column(Integer, nullable=True)
     ts = Column(String)
+
+
+# ── BOM / Component Breakdown ──────────────────────────────────────────────────
+
+class ComponentCategory(Base):
+    """A section/group in the BOM, e.g. 'AAEL HL HB + Driver'.
+
+    Optionally linked to a specific Part via (customer_id, part_item_code).
+    One part can have multiple categories; one category belongs to one part.
+    """
+    __tablename__ = "component_categories"
+    __table_args__ = (
+        # Same category name is allowed across different parts
+        UniqueConstraint("customer_id", "part_item_code", "name", name="uq_cat_per_part"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String, nullable=False)
+    # Link to an existing Part row (optional – existing standalone categories stay valid)
+    customer_id = Column(String, ForeignKey("customers.id"), nullable=True)
+    part_item_code = Column(String, nullable=True)   # matches Part.itemCode
+    created_at = Column(String)
+
+    items = relationship(
+        "ComponentItem",
+        back_populates="category",
+        cascade="all, delete-orphan",
+    )
+
+
+class ComponentItem(Base):
+    """One logical BOM line item, e.g. 'Cap_100nf 50V 0603'."""
+    __tablename__ = "component_items"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    category_id = Column(Integer, ForeignKey("component_categories.id"), nullable=False)
+    sr_no = Column(Integer, nullable=True)
+    item_description = Column(String, nullable=False)
+    # reference_designators stored as JSON array string, e.g. '["C2","C9","C12"]'
+    reference_designators = Column(Text, nullable=True)
+    quantity_per_pcb = Column(Float, nullable=False)
+    uom = Column(String, nullable=False, default="NOS")
+    created_at = Column(String)
+
+    category = relationship("ComponentCategory", back_populates="items")
+    alternate_parts = relationship(
+        "ComponentAlternatePart",
+        back_populates="component_item",
+        cascade="all, delete-orphan",
+    )
+    sap_codes = relationship(
+        "ComponentSapCode",
+        back_populates="component_item",
+        cascade="all, delete-orphan",
+    )
+
+
+class ComponentAlternatePart(Base):
+    """An approved vendor/alternate for a ComponentItem."""
+    __tablename__ = "component_alternate_parts"
+    __table_args__ = (
+        # Prevent the same part number being listed twice under one item
+        UniqueConstraint("component_item_id", "mfr_part_no", name="uq_item_mfr_part"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    component_item_id = Column(Integer, ForeignKey("component_items.id"), nullable=False)
+    manufacturer = Column(String, nullable=False)
+    mfr_part_no = Column(String, nullable=False)
+
+    component_item = relationship("ComponentItem", back_populates="alternate_parts")
+
+
+class ComponentSapCode(Base):
+    """One SAP code linked to a ComponentItem (supports multiple SAP codes)."""
+    __tablename__ = "component_sap_codes"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    component_item_id = Column(Integer, ForeignKey("component_items.id"), nullable=False)
+    sap_code = Column(String, nullable=False)
+
+    component_item = relationship("ComponentItem", back_populates="sap_codes")
