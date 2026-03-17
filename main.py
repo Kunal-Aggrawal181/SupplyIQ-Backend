@@ -1,12 +1,13 @@
 import json
 import os
+import time
 from datetime import datetime
 from typing import Any
 
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from dotenv import load_dotenv
 
 from database import engine, get_db
@@ -466,24 +467,24 @@ def get_part_bom(customer_id: str, item_code: str, db: Session = Depends(get_db)
       ]
     }
     """
-    # ── Customer ──────────────────────────────────────────────
-    customer = db.query(Customer).filter(Customer.id == customer_id).first()
-    if not customer:
-        raise HTTPException(status_code=404, detail=f"Customer '{customer_id}' not found.")
-
-    # ── Part ──────────────────────────────────────────────────
-    part = db.query(Part).filter(
-        Part.customerId == customer_id,
-        Part.itemCode == item_code,
-    ).first()
-    if not part:
+    t0 = time.time()
+    row = (
+        db.query(Part, Customer, Supplier)
+        .join(Customer, Part.customerId == Customer.id)
+        .outerjoin(Supplier, Part.supplier == Supplier.id)
+        .filter(Part.customerId == customer_id, Part.itemCode == item_code)
+        .first()
+    )
+    with open("timing.log", "a") as f:
+        f.write(f"Time for part/cust/supp query: {time.time() - t0}\n")
+    
+    if not row:
         raise HTTPException(
             status_code=404,
             detail=f"Part '{item_code}' not found for customer '{customer_id}'.",
         )
+    part, customer, supplier = row
 
-    # ── Supplier for this part ────────────────────────────────
-    supplier = db.query(Supplier).filter(Supplier.id == part.supplier).first()
     supplier_data = None
     if supplier:
         supplier_data = {
@@ -501,17 +502,74 @@ def get_part_bom(customer_id: str, item_code: str, db: Session = Depends(get_db)
         }
 
     # ── BOM categories for this part ──────────────────────────
-    cats = (
-        db.query(ComponentCategory)
+    t1 = time.time()
+    rows = (
+        db.query(ComponentCategory, ComponentItem, ComponentSapCode, ComponentAlternatePart)
+        .outerjoin(ComponentItem, ComponentItem.category_id == ComponentCategory.id)
+        .outerjoin(ComponentSapCode, ComponentSapCode.component_item_id == ComponentItem.id)
+        .outerjoin(ComponentAlternatePart, ComponentAlternatePart.component_item_id == ComponentItem.id)
         .filter(
             ComponentCategory.customer_id == customer_id,
             ComponentCategory.part_item_code == item_code,
         )
-        .order_by(ComponentCategory.id)
         .all()
     )
+    with open("timing.log", "a") as f:
+        f.write(f"Time for cats query: {time.time() - t1}\n")
 
-    return {
+    t2 = time.time()
+
+    # Manual grouping to avoid multiple queries or N+1 overhead
+    cats_dict = {}
+    for cat, item, sap, alt in rows:
+        if cat.id not in cats_dict:
+            cats_dict[cat.id] = {
+                "id": cat.id,
+                "name": cat.name,
+                "items": {}
+            }
+        
+        if item:
+            if item.id not in cats_dict[cat.id]["items"]:
+                cats_dict[cat.id]["items"][item.id] = {
+                    "id": item.id,
+                    "category_id": item.category_id,
+                    "sr_no": item.sr_no,
+                    "item_description": item.item_description,
+                    "reference_designators": serialize_reference_designators(item.reference_designators),
+                    "quantity_per_pcb": item.quantity_per_pcb,
+                    "uom": item.uom,
+                    "created_at": item.created_at,
+                    "sap_codes": set(),
+                    "alternate_parts": {}
+                }
+            if sap:
+                cats_dict[cat.id]["items"][item.id]["sap_codes"].add(sap.sap_code)
+            
+            if alt:
+                if alt.id not in cats_dict[cat.id]["items"][item.id]["alternate_parts"]:
+                    cats_dict[cat.id]["items"][item.id]["alternate_parts"][alt.id] = {
+                        "id": alt.id,
+                        "manufacturer": alt.manufacturer,
+                        "mfr_part_no": alt.mfr_part_no
+                    }
+
+    bom_categories = []
+    for cat_id in sorted(cats_dict.keys()):
+        cat_data = cats_dict[cat_id]
+        
+        items_list = []
+        for item_id in sorted(cat_data["items"].keys(), key=lambda i: cat_data["items"][i]["sr_no"] or 0):
+            item_data = cat_data["items"][item_id]
+            # Convert sets/dicts back to lists
+            item_data["sap_codes"] = list(item_data["sap_codes"])
+            item_data["alternate_parts"] = list(item_data["alternate_parts"].values())
+            items_list.append(item_data)
+            
+        cat_data["items"] = items_list
+        bom_categories.append(cat_data)
+        
+    res = {
         "customer": {
             "id": customer.id,
             "name": customer.name,
@@ -542,15 +600,12 @@ def get_part_bom(customer_id: str, item_code: str, db: Session = Depends(get_db)
             },
             "supplier": supplier_data,
         },
-        "bom_categories": [
-            {
-                "id": cat.id,
-                "name": cat.name,
-                "items": [_serialize_item(item) for item in cat.items],
-            }
-            for cat in cats
-        ],
+        "bom_categories": bom_categories,
     }
+    with open("timing.log", "a") as f:
+        f.write(f"Time for building dict: {time.time() - t2}\n")
+        f.write(f"Total time: {time.time() - t0}\n")
+    return res
 
 
 @app.get("/api/bom/categories/{category_id}")
