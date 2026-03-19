@@ -47,15 +47,31 @@ for block in data:
         stats["warnings"] += 1
         continue
 
-    # Validate part exists for that customer
+    # Validate part exists for that customer; auto-create a placeholder if missing
     part = db.query(Part).filter(
         Part.customerId == customer_id,
         Part.itemCode == part_item_code,
     ).first()
     if not part:
-        print(f"  WARNING: part '{part_item_code}' not found for customer '{customer_id}' — skipping block.")
-        stats["warnings"] += 1
-        continue
+        from sqlalchemy import func
+        max_sno = db.query(func.max(Part.sno)).filter(Part.customerId == customer_id).scalar() or 0
+        part = Part(
+            customerId   = customer_id,
+            itemCode     = part_item_code,
+            sno          = max_sno + 1,
+            desc         = part_item_code,
+            supplier     = "",
+            project      = "SOP",
+            opening      = 0, scheduleN = 0, dispatched   = 0,
+            perDayPlan   = 0, tillDatePlan = 0, gap        = 0,
+            balance      = 0, pct          = 0,
+            status       = "action needed",
+            leadTime     = 0, unitCost     = 0, moq        = 0,
+        )
+        db.add(part)
+        db.flush()
+        print(f"  + Auto-created part '{part_item_code}' for customer '{customer_id}' with status='{part.status}'.") 
+        print(f"    Update full details in seed.py and re-seed for proper values.")
 
     print(f"\n  Customer: {customer.name}  |  Part: {part_item_code} — {part.desc[:50]}")
 
@@ -74,26 +90,34 @@ for block in data:
         ).first()
 
         if existing_cat:
-            print(f"    SKIP category '{cat_name}' — already exists.")
-            stats["skipped"] += 1
-            continue
-
-        # Insert category
-        cat = ComponentCategory(
-            name           = cat_name,
-            customer_id    = customer_id,
-            part_item_code = part_item_code,
-        )
-        db.add(cat)
-        db.flush()
-        stats["categories"] += 1
-        print(f"    + Category: {cat_name}")
+            print(f"    Using existing category '{cat_name}'.")
+            cat = existing_cat
+        else:
+            # Insert category
+            cat = ComponentCategory(
+                name           = cat_name,
+                customer_id    = customer_id,
+                part_item_code = part_item_code,
+            )
+            db.add(cat)
+            db.flush()
+            stats["categories"] += 1
+            print(f"    + Category: {cat_name}")
 
         # Insert items
         for item_data in cat_data.get("items", []):
             description = item_data.get("item_description", "").strip()
             if not description:
                 print(f"      SKIP item with no item_description.")
+                stats["skipped"] += 1
+                continue
+            
+            existing_item = db.query(ComponentItem).filter(
+                ComponentItem.category_id == cat.id,
+                ComponentItem.item_description == description
+            ).first()
+            if existing_item:
+                print(f"      SKIP item '{description}' — already exists.")
                 stats["skipped"] += 1
                 continue
 
