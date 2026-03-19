@@ -61,6 +61,9 @@ def _serialize_part(p: Part) -> dict:
     d = row_to_dict(p)
     d.pop("id", None)
     d.pop("customerId", None)
+    d["gap"] = (p.dispatched or 0) - (p.tillDatePlan or 0)
+    d["balance"] = (p.scheduleN or 0) - (p.dispatched or 0)
+    d["pct"] = round((p.dispatched / p.tillDatePlan) * 100, 2) if p.tillDatePlan else 0
     return d
 
 
@@ -594,9 +597,9 @@ def get_part_bom(customer_id: str, item_code: str, db: Session = Depends(get_db)
                 "dispatched": part.dispatched,
                 "perDayPlan": part.perDayPlan,
                 "tillDatePlan": part.tillDatePlan,
-                "gap": part.gap,
-                "balance": part.balance,
-                "pct": part.pct,
+                "gap": (part.dispatched or 0) - (part.tillDatePlan or 0),
+                "balance": (part.scheduleN or 0) - (part.dispatched or 0),
+                "pct": round((part.dispatched / part.tillDatePlan) * 100, 2) if part.tillDatePlan else 0,
             },
             "supplier": supplier_data,
         },

@@ -25689,5 +25689,159 @@
         ]
       }
     ]
+  },
+  {
+    "customer_id": "CUST-MSIL",
+    "part_item_code": "62011009",
+    "categories": [
+      {
+        "name": "Wire Harness Sub-system",
+        "items": [
+          {
+            "sr_no": 1,
+            "item_description": "Wire Harness Assembly",
+            "reference_designators": "WH1",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12061009"],
+            "alternate_parts": [
+              { "manufacturer": "SUP-X",  "mfr_part_no": "WH-GV-2026" }
+            ]
+          },
+          {
+            "sr_no": 2,
+            "item_description": "Connector Housing 12-Pin (Main ECU)",
+            "reference_designators": "CN1",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12061010"],
+            "alternate_parts": [
+              { "manufacturer": "Molex",   "mfr_part_no": "MLX-43025-1200" },
+              { "manufacturer": "TE Connectivity", "mfr_part_no": "TEC-175777-2" }
+            ]
+          },
+          {
+            "sr_no": 3,
+            "item_description": "Connector Housing 6-Pin (Sensor Branch)",
+            "reference_designators": "CN2,CN3",
+            "quantity_per_pcb": 2,
+            "uom": "NOS",
+            "sap_codes": ["12061011"],
+            "alternate_parts": [
+              { "manufacturer": "Molex",   "mfr_part_no": "MLX-43025-0600" },
+              { "manufacturer": "Amphenol","mfr_part_no": "AMP-776273-1" }
+            ]
+          },
+          {
+            "sr_no": 4,
+            "item_description": "Female Terminal Pin 0.64mm",
+            "reference_designators": "TP1,TP2,TP3,TP4,TP5,TP6,TP7,TP8,TP9,TP10,TP11,TP12",
+            "quantity_per_pcb": 24,
+            "uom": "NOS",
+            "sap_codes": ["12061012"],
+            "alternate_parts": [
+              { "manufacturer": "TE Connectivity", "mfr_part_no": "TEC-1-66259-0" },
+              { "manufacturer": "Yazaki",          "mfr_part_no": "YAZ-7116-4060-02" }
+            ]
+          },
+          {
+            "sr_no": 5,
+            "item_description": "Corrugated Split Loom Tube 10mm",
+            "reference_designators": "SL1,SL2,SL3",
+            "quantity_per_pcb": 3,
+            "uom": "MTR",
+            "sap_codes": ["12061013"],
+            "alternate_parts": [
+              { "manufacturer": "Panduit",  "mfr_part_no": "PAN-CLT100F-C20" },
+              { "manufacturer": "HellermannTyton", "mfr_part_no": "HT-166-00003" }
+            ]
+          },
+          {
+            "sr_no": 6,
+            "item_description": "PVC Insulation Tape 19mm x 10m",
+            "reference_designators": "IT1,IT2",
+            "quantity_per_pcb": 2,
+            "uom": "NOS",
+            "sap_codes": ["12061014"],
+            "alternate_parts": [
+              { "manufacturer": "3M",       "mfr_part_no": "3M-1710-19MM" },
+              { "manufacturer": "Tesa",     "mfr_part_no": "TESA-51036-19MM" }
+            ]
+          },
+          {
+            "sr_no": 7,
+            "item_description": "Heat Shrink Sleeve 6mm (2:1 ratio)",
+            "reference_designators": "HS1,HS2,HS3,HS4",
+            "quantity_per_pcb": 4,
+            "uom": "NOS",
+            "sap_codes": ["12061015"],
+            "alternate_parts": [
+              { "manufacturer": "TE Connectivity", "mfr_part_no": "TEC-RNF-100-6" },
+              { "manufacturer": "Raychem",         "mfr_part_no": "RCH-SCL-6-6" }
+            ]
+          },
+          {
+            "sr_no": 8,
+            "item_description": "Rubber Grommet 20mm ID",
+            "reference_designators": "GR1,GR2",
+            "quantity_per_pcb": 2,
+            "uom": "NOS",
+            "sap_codes": ["12061016"],
+            "alternate_parts": [
+              { "manufacturer": "Essentra",  "mfr_part_no": "ESS-GR-20-BLK" },
+              { "manufacturer": "Richco",    "mfr_part_no": "RCO-GRP-20" }
+            ]
+          },
+          {
+            "sr_no": 9,
+            "item_description": "Nylon Cable Tie 200mm x 3.6mm",
+            "reference_designators": "CT1,CT2,CT3,CT4,CT5,CT6",
+            "quantity_per_pcb": 12,
+            "uom": "NOS",
+            "sap_codes": ["12061017"],
+            "alternate_parts": [
+              { "manufacturer": "HellermannTyton", "mfr_part_no": "HT-109-00006" },
+              { "manufacturer": "Panduit",         "mfr_part_no": "PAN-PLT2I-C0" }
+            ]
+          },
+          {
+            "sr_no": 10,
+            "item_description": "Blade Fuse 10A (ATO type)",
+            "reference_designators": "F1,F2",
+            "quantity_per_pcb": 2,
+            "uom": "NOS",
+            "sap_codes": ["12061018"],
+            "alternate_parts": [
+              { "manufacturer": "Littelfuse", "mfr_part_no": "LF-0297010.WXNV" },
+              { "manufacturer": "Bel Fuse",   "mfr_part_no": "BF-ATO-10A" }
+            ]
+          },
+          {
+            "sr_no": 11,
+            "item_description": "Earth Strap 300mm M6 Lug",
+            "reference_designators": "ES1",
+            "quantity_per_pcb": 1,
+            "uom": "NOS",
+            "sap_codes": ["12061019"],
+            "alternate_parts": [
+              { "manufacturer": "Sumitomo",  "mfr_part_no": "SUM-ES-300M6-BLK" },
+              { "manufacturer": "Yazaki",    "mfr_part_no": "YAZ-ES300-M6" }
+            ]
+          },
+          {
+            "sr_no": 12,
+            "item_description": "Inline Junction Connector 2-Way Waterproof",
+            "reference_designators": "JC1,JC2,JC3",
+            "quantity_per_pcb": 3,
+            "uom": "NOS",
+            "sap_codes": ["12061020"],
+            "alternate_parts": [
+              { "manufacturer": "Aptiv",     "mfr_part_no": "APT-12010979" },
+              { "manufacturer": "Molex",     "mfr_part_no": "MLX-19418-0002" }
+            ]
+          }
+        ]
+      }
+    ]
   }
 ]
