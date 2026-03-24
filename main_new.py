@@ -307,7 +307,6 @@ def reallocate_part(req: ReallocatePart, db: Session = Depends(get_db)):
 #     results = query.all()
 #     return [dict(r._mapping) for r in results]
 
-# 4. Data from inventory as per the component id and supplier id
 @app.get("/api/inventory")
 def get_inventory_data(
     component_id: Optional[int] = Query(None),
@@ -333,7 +332,24 @@ def get_inventory_data(
     query = filter_by_month(query, Inventory, month)
     
     results = query.all()
-    return [dict(r._mapping) for r in results]
+    
+    final_results = []
+    for r in results:
+        rd = dict(r._mapping)
+        # Find alternates (other suppliers with stock for this component)
+        alternates = db.query(
+            Inventory.supplier_id,
+            Supplier.name.label("supplier_name"),
+            Inventory.stock
+        ).join(Supplier, Inventory.supplier_id == Supplier.id)\
+         .filter(Inventory.component_id == r.component_id)\
+         .filter(Inventory.supplier_id != r.supplier_id)\
+         .all()
+         
+        rd["alternates"] = [dict(alt._mapping) for alt in alternates]
+        final_results.append(rd)
+        
+    return final_results
 
 # 5. In allocation table using part id, component id, supplier id give all data
 @app.get("/api/allocations")
