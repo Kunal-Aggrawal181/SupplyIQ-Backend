@@ -62,6 +62,9 @@ class ReallocatePart(BaseModel):
     target_part_id: int
     shift_qty_of_parts: float
 
+class ShiftSupplierRequest(BaseModel):
+    new_supplier_id: int
+
 # 1. Get all customer with parts details from part master and part planning table
 # Fields: part name, part code, unit cost, priority, opening stock, schedule_qty, dispatched_qty, per_day_plan, till_date_plan
 @app.get("/api/customers/parts")
@@ -576,6 +579,48 @@ def get_component_details(
             "status": allocation.status,
             "date": str(allocation.date)
         } if allocation else None
+    }
+@app.post("/api/customers/{customer_id}/parts/{part_id}/components/{component_id}/shift-supplier")
+def shift_component_supplier(
+    customer_id: int,
+    part_id: int,
+    component_id: int,
+    req: ShiftSupplierRequest,
+    db: Session = Depends(get_db)
+):
+    # 1. Verify and fetch the component in the given context
+    comp = db.query(Component).join(PartMaster, Component.part_id == PartMaster.id).filter(
+        Component.id == component_id,
+        PartMaster.id == part_id,
+        PartMaster.customer_id == customer_id
+    ).first()
+    
+    if not comp:
+        raise HTTPException(status_code=404, detail="Component not found in this customer/part context")
+    
+    old_supplier_id = comp.supplier_id
+    new_supplier_id = req.new_supplier_id
+    
+    # 2. Update the primary supplier for this component
+    comp.supplier_id = new_supplier_id
+    
+    # 3. Update related allocation records for this specific part/component combination
+    # We shift the existing allocation requirement to the new supplier
+    allocation = db.query(Allocation).filter(
+        Allocation.part_id == part_id,
+        Allocation.component_id == component_id
+    ).first()
+    
+    if allocation:
+        allocation.supplier_id = new_supplier_id
+        
+    db.commit()
+    
+    return {
+        "status": "success", 
+        "message": f"Supplier shifted for component {component_id}",
+        "old_supplier_id": old_supplier_id,
+        "new_supplier_id": new_supplier_id
     }
 
 if __name__ == "__main__":
