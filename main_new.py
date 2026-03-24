@@ -526,10 +526,23 @@ def get_component_details(
     
     supplier = db.query(Supplier).filter(Supplier.id == comp.supplier_id).first()
     
-    inventory = db.query(Inventory).filter(Inventory.component_id == component_id)
-    inventory = filter_by_month(inventory, Inventory, month).first()
+    # Fetch all inventory sources for this component
+    inventory_records = db.query(
+        Inventory.stock,
+        Inventory.last_updated,
+        Inventory.date,
+        Supplier.id.label("supplier_id"),
+        Supplier.name.label("supplier_name")
+    ).join(Supplier, Inventory.supplier_id == Supplier.id)\
+     .filter(Inventory.component_id == component_id)
     
-    allocation = db.query(Allocation).filter(Allocation.component_id == component_id)
+    inventory_records = filter_by_month(inventory_records, Inventory, month).all()
+    
+    # Fetch allocation specifically for this part-component pair
+    allocation = db.query(Allocation).filter(
+        Allocation.part_id == part_id,
+        Allocation.component_id == component_id
+    )
     allocation = filter_by_month(allocation, Allocation, month).first()
     
     return {
@@ -539,15 +552,19 @@ def get_component_details(
         "uom": comp.uom,
         "sap_code": comp.sap_code,
         "quantity_per_part": float(comp.quantity_per_part),
-        "supplier": {
+        "primary_supplier": {
             "id": supplier.id,
             "name": supplier.name
         } if supplier else None,
-        "inventory": {
-            "stock": float(inventory.stock),
-            "last_updated": inventory.last_updated.isoformat() if inventory.last_updated else None,
-            "date": str(inventory.date)
-        } if inventory else None,
+        "inventory": [
+            {
+                "stock": float(inv.stock),
+                "supplier_name": inv.supplier_name,
+                "supplier_id": inv.supplier_id,
+                "last_updated": inv.last_updated.isoformat() if inv.last_updated else None,
+                "date": str(inv.date)
+            } for inv in inventory_records
+        ],
         "allocation": {
             "required_qty": float(allocation.required_qty),
             "allocated_qty": float(allocation.allocated_qty),
