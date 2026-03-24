@@ -538,6 +538,9 @@ def get_component_details(
     
     inventory_records = filter_by_month(inventory_records, Inventory, month).all()
     
+    # Logic: Get specific stock for the primary supplier
+    primary_stock_record = next((inv for inv in inventory_records if inv.supplier_id == comp.supplier_id), None)
+    
     # Fetch allocation specifically for this part-component pair
     allocation = db.query(Allocation).filter(
         Allocation.part_id == part_id,
@@ -554,7 +557,8 @@ def get_component_details(
         "quantity_per_part": float(comp.quantity_per_part),
         "primary_supplier": {
             "id": supplier.id,
-            "name": supplier.name
+            "name": supplier.name,
+            "stock": float(primary_stock_record.stock) if primary_stock_record else 0.0
         } if supplier else None,
         "inventory": [
             {
