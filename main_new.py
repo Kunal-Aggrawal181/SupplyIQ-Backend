@@ -128,7 +128,15 @@ def get_inventory_data(
     month: Optional[str] = Query(None, description="Format YYYY-MM"),
     db: Session = Depends(get_db)
 ):
-    query = db.query(Inventory)
+    query = db.query(
+        Inventory.id,
+        Inventory.supplier_id,
+        Supplier.name.label("supplier_name"),
+        Inventory.component_id,
+        Inventory.stock,
+        Inventory.date,
+        Inventory.last_updated
+    ).join(Supplier, Inventory.supplier_id == Supplier.id)
     
     if component_id is not None:
         query = query.filter(Inventory.component_id == component_id)
@@ -138,16 +146,7 @@ def get_inventory_data(
     query = filter_by_month(query, Inventory, month)
     
     results = query.all()
-    return [
-        {
-            "id": r.id,
-            "supplier_id": r.supplier_id,
-            "component_id": r.component_id,
-            "stock": r.stock,
-            "date": r.date,
-            "last_updated": r.last_updated
-        } for r in results
-    ]
+    return [dict(r._mapping) for r in results]
 
 # 5. In allocation table using part id, component id, supplier id give all data
 @app.get("/api/allocations")
