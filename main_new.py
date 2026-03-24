@@ -623,6 +623,177 @@ def shift_component_supplier(
         "new_supplier_id": new_supplier_id
     }
 
+
+from collections import defaultdict
+
+@app.get("/api/customers/{customer_id}/parts/{part_id}/components")
+def get_all_components_for_part(
+    customer_id: int,
+    part_id: int,
+    month: Optional[str] = Query(None),
+    db: Session = Depends(get_db)
+):
+    # Verify part belongs to customer
+    part = db.query(PartMaster).filter(
+        PartMaster.id == part_id,
+        PartMaster.customer_id == customer_id
+    ).first()
+
+    if not part:
+        raise HTTPException(status_code=404, detail="Part not found or unauthorized access")
+
+    # Fetch all components for this part
+    components = db.query(Component).filter(
+        Component.part_id == part_id
+    ).all()
+
+    if not components:
+        return []
+
+    component_ids = [c.id for c in components]
+    supplier_ids  = [c.supplier_id for c in components if c.supplier_id]
+
+    # Batch fetch all suppliers
+    suppliers = db.query(Supplier).filter(
+        Supplier.id.in_(supplier_ids)
+    ).all()
+    supplier_map = {s.id: s for s in suppliers}
+
+    # Batch fetch all inventory records for all components
+    inventory_query = db.query(
+        Inventory.component_id,
+        Inventory.stock,
+        Inventory.last_updated,
+        Inventory.date,
+        Supplier.id.label("supplier_id"),
+        Supplier.name.label("supplier_name")
+    ).join(Supplier, Inventory.supplier_id == Supplier.id)\
+     .filter(Inventory.component_id.in_(component_ids))
+
+    inventory_records = filter_by_month(inventory_query, Inventory, month).all()
+
+    # Group inventory by component_id
+    inventory_map = defaultdict(list)
+    for inv in inventory_records:
+        inventory_map[inv.component_id].append(inv)
+
+    # Batch fetch all allocations for all components
+    allocation_query = db.query(Allocation).filter(
+        Allocation.part_id == part_id,
+        Allocation.component_id.in_(component_ids)
+    )
+    allocation_records = filter_by_month(allocation_query, Allocation, month).all()
+
+    # Map allocation by component_id (one per component)
+    allocation_map = {a.component_id: a for a in allocation_records}
+
+    # Build response
+    result = []
+    for comp in components:
+        comp_inventory = inventory_map.get(comp.id, [])
+        allocation    = allocation_map.get(comp.id)
+        supplier      = supplier_map.get(comp.supplier_id)
+
+        primary_stock_record = next(
+            (inv for inv in comp_inventory if inv.supplier_id == comp.supplier_id),
+            None
+        )
+
+        result.append({
+            "id": comp.id,
+            "name": comp.name,
+            "category": comp.category,
+            "uom": comp.uom,
+            "sap_code": comp.sap_code,
+            "quantity_per_part": float(comp.quantity_per_part),
+            "primary_supplier": {
+                "id": supplier.id,
+                "name": supplier.name,
+                "stock": float(primary_stock_record.stock) if primary_stock_record else 0.0
+            } if supplier else None,
+            "inventory": [
+                {
+                    "stock": float(inv.stock),
+                    "supplier_name": inv.supplier_name,
+                    "supplier_id": inv.supplier_id,
+                    "last_updated": inv.last_updated.isoformat() if inv.last_updated else None,
+                    "date": str(inv.date)
+                } for inv in comp_inventory
+            ],
+            "allocation": {
+                "required_qty": float(allocation.required_qty),
+                "allocated_qty": float(allocation.allocated_qty),
+                "shortage_qty": float(allocation.shortage_qty),
+                "status": allocation.status,
+                "date": str(allocation.date)
+            } if allocation else None
+        })
+
+    return result
+
+
+@app.get("/api/customers/{customer_id}/parts-commonality")
+def get_parts_commonality_bulk(
+    customer_id: int,
+    db: Session = Depends(get_db)
+):
+    # 1. Verify customer exists
+    customer = db.query(Customer).filter(Customer.id == customer_id).first()
+    if not customer:
+        raise HTTPException(status_code=404, detail="Customer not found")
+
+    # 2. Get all parts for this customer
+    customer_parts = db.query(PartMaster).filter(
+        PartMaster.customer_id == customer_id
+    ).all()
+
+    if not customer_parts:
+        return []
+
+    part_codes     = [p.part_code for p in customer_parts]
+    part_code_map  = {p.part_code: p.id for p in customer_parts}  # part_code → our part_id
+
+    # 3. Single query — find all parts across ALL customers sharing these part_codes
+    #    excluding our own customer's parts
+    matching_parts = db.query(
+        PartMaster.id,
+        PartMaster.part_code,
+        PartMaster.name.label("part_name"),
+        Customer.id.label("customer_id"),
+        Customer.name.label("customer_name")
+    ).join(Customer, PartMaster.customer_id == Customer.id)\
+     .filter(
+         PartMaster.part_code.in_(part_codes),
+         PartMaster.customer_id != customer_id       # exclude self
+     ).all()
+
+    # 4. Group results by part_code in memory
+    commonality_map = defaultdict(list)              # part_code → [matches]
+    for row in matching_parts:
+        commonality_map[row.part_code].append({
+            "part_id":       row.id,
+            "part_name":     row.part_name,
+            "customer_id":   row.customer_id,
+            "customer_name": row.customer_name
+        })
+
+    # 5. Build response — one entry per part of our customer
+    result = []
+    for part in customer_parts:
+        common = commonality_map.get(part.part_code, [])
+        result.append({
+            "part_id":          part.id,
+            "part_name":        part.name,
+            "part_code":        part.part_code,
+            "common_in":        common,                      # list of other customer-parts
+            "common_count":     len(common),
+            "is_common":        len(common) > 0,
+            "shared_customers": list({c["customer_name"] for c in common})  # unique names
+        })
+
+    return result
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8001)
