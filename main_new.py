@@ -46,6 +46,22 @@ class ActionCreate(BaseModel):
     action_steps: str
     date: str  # YYYY-MM-DD
 
+class ReallocateComponent(BaseModel):
+    source_customer_id: int
+    target_customer_id: int
+    source_part_id: int
+    target_part_id: int
+    source_component_id: int
+    target_component_id: int
+    shift_qty: float
+
+class ReallocatePart(BaseModel):
+    source_customer_id: int
+    target_customer_id: int
+    source_part_id: int
+    target_part_id: int
+    shift_qty_of_parts: float
+
 # 1. Get all customer with parts details from part master and part planning table
 # Fields: part name, part code, unit cost, priority, opening stock, schedule_qty, dispatched_qty, per_day_plan, till_date_plan
 @app.get("/api/customers/parts")
@@ -70,55 +86,226 @@ def get_all_customers_parts(month: Optional[str] = Query(None, description="Form
     results = query.all()
     return [dict(r._mapping) for r in results]
 
-# 2. All details of the common parts across all customers
-# Same fields as above
-@app.get("/api/parts/common")
-def get_common_parts(month: Optional[str] = Query(None, description="Format YYYY-MM"), db: Session = Depends(get_db)):
-    # Identify common part codes (appearing for more than one distinct customer)
-    common_codes_subquery = db.query(PartMaster.part_code)\
-        .group_by(PartMaster.part_code)\
-        .having(func.count(PartMaster.customer_id.distinct()) > 1)\
-        .subquery()
+# # 2. All details of the common parts across all customers
+# @app.get("/api/parts/common")
+# def get_common_parts(month: Optional[str] = Query(None, description="Format YYYY-MM"), db: Session = Depends(get_db)):
+#     # Identify common part codes (appearing for more than one distinct customer)
+#     common_codes_subquery = db.query(PartMaster.part_code)\
+#         .group_by(PartMaster.part_code)\
+#         .having(func.count(PartMaster.customer_id.distinct()) > 1)\
+#         .subquery()
     
-    query = db.query(
+#     query = db.query(
+#         PartMaster.name.label("part_name"),
+#         PartMaster.part_code,
+#         Customer.name.label("customer_name"),
+#         PartMaster.unit_cost,
+#         PartMaster.priority,
+#         PartPlanning.opening_stock,
+#         PartPlanning.schedule_qty,
+#         PartPlanning.dispatched_qty,
+#         PartPlanning.per_day_plan,
+#         PartPlanning.till_date_plan,
+#         PartPlanning.date
+#     ).join(Customer, PartMaster.customer_id == Customer.id)\
+#      .join(PartPlanning, PartMaster.id == PartPlanning.part_id)\
+#      .filter(PartMaster.part_code.in_(common_codes_subquery.select()))
+
+#     query = filter_by_month(query, PartPlanning, month)
+    
+#     results = query.all()
+#     return [dict(r._mapping) for r in results]
+
+# # All details of common components across different parts and customers
+# @app.get("/api/components/common")
+# def get_common_components(month: Optional[str] = Query(None, description="Format YYYY-MM"), db: Session = Depends(get_db)):
+#     # Identify common components by sap_code (used across multiple parts)
+#     common_sap_subquery = db.query(Component.sap_code)\
+#         .group_by(Component.sap_code)\
+#         .having(func.count(Component.part_id.distinct()) > 1)\
+#         .subquery()
+        
+#     query = db.query(
+#         Component.name.label("component_name"),
+#         Component.sap_code,
+#         PartMaster.name.label("part_name"),
+#         Customer.name.label("customer_name"),
+#         Component.quantity_per_part,
+#         Component.uom,
+#         Component.category,
+#         Component.date
+#     ).join(PartMaster, Component.part_id == PartMaster.id)\
+#      .join(Customer, PartMaster.customer_id == Customer.id)\
+#      .filter(Component.sap_code.in_(common_sap_subquery.select()))
+     
+#     query = filter_by_month(query, Component, month)
+    
+#     results = query.all()
+#     return [dict(r._mapping) for r in results]
+
+# Trace commonality for a specific part across all customers
+@app.get("/api/customers/{customer_id}/parts/{part_id}/common")
+def get_part_common(customer_id: int, part_id: int, db: Session = Depends(get_db)):
+    # 1. Get the current part context to find its part_code
+    base_part = db.query(PartMaster).filter(
+        PartMaster.id == part_id,
+        PartMaster.customer_id == customer_id
+    ).first()
+    
+    if not base_part:
+        raise HTTPException(status_code=404, detail="Part not found for this customer")
+        
+    # 2. Find all other customers/parts that share this same part_code
+    results = db.query(
+        PartMaster.id,
         PartMaster.name.label("part_name"),
         PartMaster.part_code,
-        PartMaster.unit_cost,
-        PartMaster.priority,
-        PartPlanning.opening_stock,
-        PartPlanning.schedule_qty,
-        PartPlanning.dispatched_qty,
-        PartPlanning.per_day_plan,
-        PartPlanning.till_date_plan,
-        PartPlanning.date
-    ).join(PartPlanning, PartMaster.id == PartPlanning.part_id)\
-     .filter(PartMaster.part_code.in_(common_codes_subquery))
-
-    query = filter_by_month(query, PartPlanning, month)
-    
-    results = query.all()
+        Customer.name.label("customer_name")
+    ).join(Customer, PartMaster.customer_id == Customer.id)\
+     .filter(PartMaster.part_code == base_part.part_code)\
+     .filter(PartMaster.id != part_id).all()
+     
     return [dict(r._mapping) for r in results]
+
+# Trace commonality for a specific component across all parts and customers
+@app.get("/api/customers/{customer_id}/parts/{part_id}/components/{component_id}/common")
+def get_component_common(
+    customer_id: int, 
+    part_id: int, 
+    component_id: int, 
+    db: Session = Depends(get_db)
+):
+    # 1. Get the current component context to find its sap_code
+    base_comp = db.query(Component).join(PartMaster, Component.part_id == PartMaster.id).filter(
+        Component.id == component_id,
+        PartMaster.id == part_id,
+        PartMaster.customer_id == customer_id
+    ).first()
+    
+    if not base_comp:
+        raise HTTPException(status_code=404, detail="Component not found or unauthorized access")
+        
+    # 2. Find all other parts/customers where this component (same sap_code) is used
+    # Including allocation and inventory data to support reallocation decisions
+    results = db.query(
+        Component.id,
+        PartMaster.id.label("part_id"),
+        PartMaster.name.label("part_name"),
+        Customer.id.label("customer_id"),
+        Customer.name.label("customer_name"),
+        Component.name.label("component_name"),
+        Component.sap_code,
+        Allocation.id.label("allocation_id"),
+        Allocation.allocated_qty,
+        Allocation.required_qty,
+        Allocation.shortage_qty,
+        Allocation.status,
+        Inventory.stock.label("inventory_stock")
+    ).join(PartMaster, Component.part_id == PartMaster.id)\
+     .join(Customer, PartMaster.customer_id == Customer.id)\
+     .outerjoin(Allocation, (Allocation.component_id == Component.id) & (Allocation.part_id == PartMaster.id))\
+     .outerjoin(Inventory, (Inventory.component_id == Component.id) & (Inventory.supplier_id == Component.supplier_id))\
+     .filter(Component.sap_code == base_comp.sap_code)\
+     .filter(Component.id != component_id).all()
+     
+    return [dict(r._mapping) for r in results]
+
+# ── Re-allocation Endpoints ────────────────────────────────────
+
+@app.post("/api/reallocate/component")
+def reallocate_component(req: ReallocateComponent, db: Session = Depends(get_db)):
+    # Look up allocations based on the provided hierarchy
+    source = db.query(Allocation).filter(
+        Allocation.part_id == req.source_part_id,
+        Allocation.component_id == req.source_component_id
+    ).first()
+    
+    target = db.query(Allocation).filter(
+        Allocation.part_id == req.target_part_id,
+        Allocation.component_id == req.target_component_id
+    ).first()
+    
+    if not source or not target:
+        raise HTTPException(status_code=404, detail="Source or Target allocation record not found")
+    
+    # Check source balance
+    if float(source.allocated_qty) < req.shift_qty:
+        raise HTTPException(status_code=400, detail="Insufficient allocated quantity in source to shift")
+        
+    # Update Source
+    source.allocated_qty = float(source.allocated_qty) - req.shift_qty
+    source.shortage_qty = float(source.shortage_qty) + req.shift_qty
+    source.status = "Shortage" if float(source.shortage_qty) > 0 else "Allocated"
+    
+    # Update Target
+    target.allocated_qty = float(target.allocated_qty) + req.shift_qty
+    target.shortage_qty = max(0, float(target.shortage_qty) - req.shift_qty)
+    target.status = "Shortage" if float(target.shortage_qty) > 0 else "Allocated"
+    
+    db.commit()
+    return {"status": "success", "message": f"Successfully shifted {req.shift_qty} units"}
+
+@app.post("/api/reallocate/part")
+def reallocate_part(req: ReallocatePart, db: Session = Depends(get_db)):
+    # Shift shared components between two specific part IDs
+    source_components = db.query(Component).filter(Component.part_id == req.source_part_id).all()
+    
+    shifted_count = 0
+    for s_comp in source_components:
+        # Find matching component by sap_code in the target part
+        t_comp = db.query(Component).filter(
+            Component.part_id == req.target_part_id,
+            Component.sap_code == s_comp.sap_code
+        ).first()
+        
+        if t_comp:
+            # Shift qty based on number of parts and components required per part
+            shift_qty = float(s_comp.quantity_per_part) * req.shift_qty_of_parts
+            
+            s_alloc = db.query(Allocation).filter(
+                Allocation.part_id == req.source_part_id,
+                Allocation.component_id == s_comp.id
+            ).first()
+            
+            t_alloc = db.query(Allocation).filter(
+                Allocation.part_id == req.target_part_id,
+                Allocation.component_id == t_comp.id
+            ).first()
+            
+            if s_alloc and t_alloc and float(s_alloc.allocated_qty) >= shift_qty:
+                # Perform the shift
+                s_alloc.allocated_qty = float(s_alloc.allocated_qty) - shift_qty
+                s_alloc.shortage_qty = float(s_alloc.shortage_qty) + shift_qty
+                s_alloc.status = "Shortage" if float(s_alloc.shortage_qty) > 0 else "Allocated"
+                
+                t_alloc.allocated_qty = float(t_alloc.allocated_qty) + shift_qty
+                t_alloc.shortage_qty = max(0, float(t_alloc.shortage_qty) - shift_qty)
+                t_alloc.status = "Shortage" if float(t_alloc.shortage_qty) > 0 else "Allocated"
+                shifted_count += 1
+                
+    db.commit()
+    return {"status": "success", "components_affected": shifted_count}
 
 # 3. All components details under each part
 # Fields: name, supplier id, category, uom, sap_code, quantity_per_part
-@app.get("/api/parts/components")
-def get_part_components_details(month: Optional[str] = Query(None, description="Format YYYY-MM"), db: Session = Depends(get_db)):
-    query = db.query(
-        PartMaster.name.label("part_name"),
-        PartMaster.part_code,
-        Component.name.label("component_name"),
-        Component.supplier_id,
-        Component.category,
-        Component.uom,
-        Component.sap_code,
-        Component.quantity_per_part,
-        Component.date
-    ).join(Component, PartMaster.id == Component.part_id)
+# @app.get("/api/parts/components")
+# def get_part_components_details(month: Optional[str] = Query(None, description="Format YYYY-MM"), db: Session = Depends(get_db)):
+#     query = db.query(
+#         PartMaster.name.label("part_name"),
+#         PartMaster.part_code,
+#         Component.name.label("component_name"),
+#         Component.supplier_id,
+#         Component.category,
+#         Component.uom,
+#         Component.sap_code,
+#         Component.quantity_per_part,
+#         Component.date
+#     ).join(Component, PartMaster.id == Component.part_id)
 
-    query = filter_by_month(query, Component, month)
+#     query = filter_by_month(query, Component, month)
     
-    results = query.all()
-    return [dict(r._mapping) for r in results]
+#     results = query.all()
+#     return [dict(r._mapping) for r in results]
 
 # 4. Data from inventory as per the component id and supplier id
 @app.get("/api/inventory")
@@ -128,7 +315,15 @@ def get_inventory_data(
     month: Optional[str] = Query(None, description="Format YYYY-MM"),
     db: Session = Depends(get_db)
 ):
-    query = db.query(Inventory)
+    query = db.query(
+        Inventory.id,
+        Inventory.supplier_id,
+        Supplier.name.label("supplier_name"),
+        Inventory.component_id,
+        Inventory.stock,
+        Inventory.date,
+        Inventory.last_updated
+    ).join(Supplier, Inventory.supplier_id == Supplier.id)
     
     if component_id is not None:
         query = query.filter(Inventory.component_id == component_id)
@@ -138,16 +333,7 @@ def get_inventory_data(
     query = filter_by_month(query, Inventory, month)
     
     results = query.all()
-    return [
-        {
-            "id": r.id,
-            "supplier_id": r.supplier_id,
-            "component_id": r.component_id,
-            "stock": r.stock,
-            "date": r.date,
-            "last_updated": r.last_updated
-        } for r in results
-    ]
+    return [dict(r._mapping) for r in results]
 
 # 5. In allocation table using part id, component id, supplier id give all data
 @app.get("/api/allocations")
@@ -218,6 +404,142 @@ def list_actions(part_id: Optional[int] = Query(None), db: Session = Depends(get
             "created_at": r.created_at
         } for r in results
     ]
+
+# ── Drill-down Endpoints ────────────────────────────────────
+
+# Get all customers (base list) with part count
+@app.get("/api/customers")
+def get_customers(db: Session = Depends(get_db)):
+    results = db.query(
+        Customer.id,
+        Customer.name,
+        Customer.code,
+        func.count(PartMaster.id).label("parts_count")
+    ).outerjoin(PartMaster, Customer.id == PartMaster.customer_id)\
+     .group_by(Customer.id, Customer.name, Customer.code)\
+     .all()
+    
+    return [dict(r._mapping) for r in results]
+
+# Get parts for a specific customer
+@app.get("/api/customers/{customer_id}/parts")
+def get_customer_parts(customer_id: int, month: Optional[str] = Query(None), db: Session = Depends(get_db)):
+    query = db.query(
+        PartMaster.id,
+        PartMaster.name,
+        PartMaster.part_code,
+        PartMaster.unit_cost,
+        PartMaster.priority,
+        PartPlanning.opening_stock,
+        PartPlanning.schedule_qty,
+        PartPlanning.dispatched_qty,
+        PartPlanning.per_day_plan,
+        PartPlanning.till_date_plan
+    ).join(PartPlanning, PartMaster.id == PartPlanning.part_id)\
+     .filter(PartMaster.customer_id == customer_id)
+    
+    query = filter_by_month(query, PartPlanning, month)
+    results = query.all()
+    return [dict(r._mapping) for r in results]
+
+# Get details of a specific part for a specific customer
+@app.get("/api/customers/{customer_id}/parts/{part_id}")
+def get_part_details(
+    customer_id: int, 
+    part_id: int, 
+    month: Optional[str] = Query(None), 
+    db: Session = Depends(get_db)
+):
+    part = db.query(PartMaster).filter(
+        PartMaster.id == part_id,
+        PartMaster.customer_id == customer_id
+    ).first()
+    
+    if not part:
+        raise HTTPException(status_code=404, detail="Part not found for this customer")
+    
+    planning = db.query(PartPlanning).filter(PartPlanning.part_id == part_id)
+    planning = filter_by_month(planning, PartPlanning, month).first()
+    
+    components = db.query(
+        Component.id,
+        Component.name,
+        Component.category,
+        Component.uom,
+        Component.sap_code,
+        Component.quantity_per_part,
+        Supplier.name.label("supplier_name")
+    ).join(Supplier, Component.supplier_id == Supplier.id)\
+     .filter(Component.part_id == part_id).all()
+    
+    return {
+        "part": {
+            "id": part.id,
+            "name": part.name,
+            "part_code": part.part_code,
+            "unit_cost": float(part.unit_cost),
+            "priority": part.priority
+        },
+        "planning": {
+            "opening_stock": float(planning.opening_stock),
+            "schedule_qty": float(planning.schedule_qty),
+            "dispatched_qty": float(planning.dispatched_qty),
+            "per_day_plan": float(planning.per_day_plan),
+            "till_date_plan": float(planning.till_date_plan),
+            "date": str(planning.date)
+        } if planning else None,
+        "components": [dict(c._mapping) for c in components]
+    }
+
+@app.get("/api/customers/{customer_id}/parts/{part_id}/components/{component_id}")
+def get_component_details(
+    customer_id: int, 
+    part_id: int, 
+    component_id: int, 
+    month: Optional[str] = Query(None), 
+    db: Session = Depends(get_db)
+):
+    comp = db.query(Component).join(PartMaster, Component.part_id == PartMaster.id).filter(
+        Component.id == component_id,
+        PartMaster.id == part_id,
+        PartMaster.customer_id == customer_id
+    ).first()
+    
+    if not comp:
+        raise HTTPException(status_code=404, detail="Component not found or unauthorized access")
+    
+    supplier = db.query(Supplier).filter(Supplier.id == comp.supplier_id).first()
+    
+    inventory = db.query(Inventory).filter(Inventory.component_id == component_id)
+    inventory = filter_by_month(inventory, Inventory, month).first()
+    
+    allocation = db.query(Allocation).filter(Allocation.component_id == component_id)
+    allocation = filter_by_month(allocation, Allocation, month).first()
+    
+    return {
+        "id": comp.id,
+        "name": comp.name,
+        "category": comp.category,
+        "uom": comp.uom,
+        "sap_code": comp.sap_code,
+        "quantity_per_part": float(comp.quantity_per_part),
+        "supplier": {
+            "id": supplier.id,
+            "name": supplier.name
+        } if supplier else None,
+        "inventory": {
+            "stock": float(inventory.stock),
+            "last_updated": inventory.last_updated.isoformat() if inventory.last_updated else None,
+            "date": str(inventory.date)
+        } if inventory else None,
+        "allocation": {
+            "required_qty": float(allocation.required_qty),
+            "allocated_qty": float(allocation.allocated_qty),
+            "shortage_qty": float(allocation.shortage_qty),
+            "status": allocation.status,
+            "date": str(allocation.date)
+        } if allocation else None
+    }
 
 if __name__ == "__main__":
     import uvicorn
