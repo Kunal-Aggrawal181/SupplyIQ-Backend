@@ -12,7 +12,7 @@ from database import engine, get_db
 from models import (
     Base, Customer, Supplier, PartMaster, Component,
     PartPlanning, Inventory,
-    ActionTable, Allocation
+    ActionTable, Allocation, SupplierPerformance
 )
 
 app = FastAPI(title="SupplyIQ API v2")
@@ -793,6 +793,789 @@ def get_parts_commonality_bulk(
 
     return result
 
+
+class DemandSimulationRequest(BaseModel):
+    demands: list[dict]  # [{ "part_id": 12, "extra_qty": 500 }, ...]
+    month: Optional[str] = None
+
+
+
+
+
+
+
+@app.post("/api/customers/{customer_id}/simulate-demand")
+def simulate_demand(
+    customer_id: int,
+    payload: DemandSimulationRequest,
+    db: Session = Depends(get_db)
+):
+    # ------------------------------------------------------------------ #
+    # 1. Validate customer + requested parts belong to this customer
+    # ------------------------------------------------------------------ #
+    customer = db.query(Customer).filter(Customer.id == customer_id).first()
+    if not customer:
+        raise HTTPException(status_code=404, detail="Customer not found")
+
+    requested_part_ids = [d["part_id"] for d in payload.demands]
+    extra_qty_map      = {d["part_id"]: d["extra_qty"] for d in payload.demands}
+
+    customer_parts = db.query(PartMaster).filter(
+        PartMaster.id.in_(requested_part_ids),
+        PartMaster.customer_id == customer_id
+    ).all()
+
+    if not customer_parts:
+        raise HTTPException(status_code=404, detail="No valid parts found for this customer")
+
+    part_codes     = [p.part_code for p in customer_parts]
+    our_part_map   = {p.id: p for p in customer_parts}          # part_id → PartMaster
+
+    # ------------------------------------------------------------------ #
+    # 2. Find all common parts across other customers (same part_code)
+    # ------------------------------------------------------------------ #
+    all_parts_with_code = db.query(PartMaster).filter(
+        PartMaster.part_code.in_(part_codes)
+    ).all()
+
+    # part_code → list of parts (including ours + others)
+    parts_by_code = defaultdict(list)
+    for p in all_parts_with_code:
+        parts_by_code[p.part_code].append(p)
+
+    all_part_ids = [p.id for p in all_parts_with_code]
+
+    # ------------------------------------------------------------------ #
+    # 3. Batch fetch components for ALL parts (ours + common)
+    # ------------------------------------------------------------------ #
+    all_components = db.query(Component).filter(
+        Component.part_id.in_(all_part_ids)
+    ).all()
+
+    component_ids      = [c.id for c in all_components]
+    comp_map           = {c.id: c for c in all_components}
+    comp_by_part       = defaultdict(list)   # part_id → [components]
+    comp_supplier_map  = {c.id: c.supplier_id for c in all_components}
+
+    for c in all_components:
+        comp_by_part[c.part_id].append(c)
+
+    # ------------------------------------------------------------------ #
+    # 4. Batch fetch current inventory (all suppliers, all components)
+    # ------------------------------------------------------------------ #
+    inventory_records = db.query(
+        Inventory.component_id,
+        Inventory.supplier_id,
+        Inventory.stock
+    ).filter(Inventory.component_id.in_(component_ids))
+
+    inventory_records = filter_by_month(
+        inventory_records, Inventory, payload.month
+    ).all()
+
+    # component_id → { supplier_id: stock }
+    inv_map = defaultdict(dict)
+    for inv in inventory_records:
+        inv_map[inv.component_id][inv.supplier_id] = float(inv.stock)
+
+    # total available stock per component across all suppliers
+    total_stock_map = {
+        cid: sum(stocks.values())
+        for cid, stocks in inv_map.items()
+    }
+
+    # ------------------------------------------------------------------ #
+    # 5. Batch fetch ALL existing allocations for affected components
+    # ------------------------------------------------------------------ #
+    allocation_records = db.query(Allocation).filter(
+        Allocation.component_id.in_(component_ids)
+    )
+    allocation_records = filter_by_month(
+        allocation_records, Allocation, payload.month
+    ).all()
+
+    # component_id → { part_id: allocation }
+    alloc_map = defaultdict(dict)
+    for alloc in allocation_records:
+        alloc_map[alloc.component_id][alloc.part_id] = alloc
+
+    # total already allocated per component across all parts/customers
+    total_allocated_map = defaultdict(float)
+    for alloc in allocation_records:
+        total_allocated_map[alloc.component_id] += float(alloc.allocated_qty)
+
+    # free stock = total inventory - already committed to everyone
+    free_stock_map = {
+        cid: max(0.0, total_stock_map.get(cid, 0.0) - total_allocated_map.get(cid, 0.0))
+        for cid in component_ids
+    }
+
+    # ------------------------------------------------------------------ #
+    # 6. Fetch other customer info for readable response
+    # ------------------------------------------------------------------ #
+    other_customer_ids = {
+        p.customer_id for p in all_parts_with_code
+        if p.customer_id != customer_id
+    }
+    other_customers = db.query(Customer).filter(
+        Customer.id.in_(other_customer_ids)
+    ).all()
+    customer_name_map = {c.id: c.name for c in other_customers}
+    customer_name_map[customer_id] = customer.name
+
+    # ------------------------------------------------------------------ #
+    # 7. Run simulation — pure Python from here, no more DB hits
+    # ------------------------------------------------------------------ #
+    simulation_results = []
+
+    for our_part in customer_parts:
+        extra_parts_qty  = extra_qty_map[our_part.id]
+        components       = comp_by_part.get(our_part.id, [])
+
+        part_can_fulfill = True
+        component_results = []
+
+        for comp in components:
+            # How much extra raw material is needed for the extra demand
+            new_demand   = float(comp.quantity_per_part) * extra_parts_qty
+            free_stock   = free_stock_map.get(comp.id, 0.0)
+            can_cover    = free_stock >= new_demand
+            shortfall    = max(0.0, new_demand - free_stock)
+
+            if not can_cover:
+                part_can_fulfill = False
+
+            # --- Impact on other customers sharing same part_code ---
+            other_parts_same_code = [
+                p for p in parts_by_code[our_part.part_code]
+                if p.customer_id != customer_id
+            ]
+
+            impacted_customers = []
+            for other_part in other_parts_same_code:
+                other_comps = comp_by_part.get(other_part.id, [])
+
+                # find matching component (same sap_code or name)
+                matching_comp = next(
+                    (oc for oc in other_comps if oc.sap_code == comp.sap_code),
+                    None
+                )
+                if not matching_comp:
+                    continue
+
+                other_alloc = alloc_map.get(matching_comp.id, {}).get(other_part.id)
+
+                # simulate: after we take new_demand from free stock,
+                # what's left for this other customer?
+                stock_after_our_demand = max(0.0, free_stock - new_demand)
+                their_required         = float(other_alloc.required_qty) if other_alloc else 0.0
+                their_allocated        = float(other_alloc.allocated_qty) if other_alloc else 0.0
+                their_new_shortage     = max(0.0, their_required - min(their_allocated, stock_after_our_demand))
+
+                # determine status flip
+                original_status  = other_alloc.status if other_alloc else "unknown"
+                if their_new_shortage <= 0:
+                    simulated_status = "green"
+                else:
+                    alt_stock = sum(
+                        s for sid, s in inv_map.get(matching_comp.id, {}).items()
+                        if sid != comp_supplier_map.get(matching_comp.id)
+                    )
+                    simulated_status = "yellow" if alt_stock >= their_new_shortage else "red"
+
+                status_changed = original_status != simulated_status
+
+                impacted_customers.append({
+                    "customer_id":       other_part.customer_id,
+                    "customer_name":     customer_name_map.get(other_part.customer_id, "Unknown"),
+                    "part_id":           other_part.id,
+                    "part_name":         other_part.name,
+                    "original_status":   original_status,
+                    "simulated_status":  simulated_status,
+                    "status_changed":    status_changed,
+                    "their_shortage_after": round(their_new_shortage, 2)
+                })
+
+            component_results.append({
+                "component_id":    comp.id,
+                "component_name":  comp.name,
+                "sap_code":        comp.sap_code,
+                "uom":             comp.uom,
+                "qty_per_part":    float(comp.quantity_per_part),
+                "new_demand":      round(new_demand, 2),
+                "free_stock":      round(free_stock, 2),
+                "can_cover":       can_cover,
+                "shortfall":       round(shortfall, 2),
+                "impacted_customers": impacted_customers
+            })
+
+        simulation_results.append({
+            "part_id":          our_part.id,
+            "part_name":        our_part.name,
+            "part_code":        our_part.part_code,
+            "extra_qty_demanded": extra_parts_qty,
+            "can_fulfill":      part_can_fulfill,
+            "components":       component_results,
+
+            # summary counts for quick UI rendering
+            "summary": {
+                "total_components":     len(component_results),
+                "components_ok":        sum(1 for c in component_results if c["can_cover"]),
+                "components_shortfall": sum(1 for c in component_results if not c["can_cover"]),
+                "customers_impacted":   len({
+                    ic["customer_id"]
+                    for c in component_results
+                    for ic in c["impacted_customers"]
+                    if ic["status_changed"]
+                })
+            }
+        })
+
+    return {
+        "customer_id":   customer_id,
+        "customer_name": customer.name,
+        "month":         payload.month,
+        "simulation":    simulation_results
+    }
+
+
+@app.get("/api/customers/{customer_id}/parts/{part_id}/components-commonality")
+def get_components_commonality_bulk(
+    customer_id: int,
+    part_id: int,
+    month: Optional[str] = Query(None),
+    db: Session = Depends(get_db)
+):
+    # ------------------------------------------------------------------ #
+    # 1. Verify part belongs to customer
+    # ------------------------------------------------------------------ #
+    base_part = db.query(PartMaster).filter(
+        PartMaster.id == part_id,
+        PartMaster.customer_id == customer_id
+    ).first()
+
+    if not base_part:
+        raise HTTPException(status_code=404, detail="Part not found or unauthorized access")
+
+    # ------------------------------------------------------------------ #
+    # 2. Get all components for this part
+    # ------------------------------------------------------------------ #
+    our_components = db.query(Component).filter(
+        Component.part_id == part_id
+    ).all()
+
+    if not our_components:
+        return []
+
+    sap_codes        = [c.sap_code for c in our_components if c.sap_code]
+    our_comp_map     = {c.id: c for c in our_components}
+    our_comp_by_sap  = {c.sap_code: c for c in our_components}  # sap_code → our component
+
+    # ------------------------------------------------------------------ #
+    # 3. Find ALL components across all parts/customers sharing sap_codes
+    #    excluding our own components
+    # ------------------------------------------------------------------ #
+    matching_components = db.query(
+        Component.id,
+        Component.name.label("component_name"),
+        Component.sap_code,
+        Component.supplier_id,
+        Component.quantity_per_part,
+        PartMaster.id.label("part_id"),
+        PartMaster.name.label("part_name"),
+        PartMaster.part_code,
+        Customer.id.label("customer_id"),
+        Customer.name.label("customer_name")
+    ).join(PartMaster, Component.part_id == PartMaster.id)\
+     .join(Customer, PartMaster.customer_id == Customer.id)\
+     .filter(
+         Component.sap_code.in_(sap_codes),
+         Component.id.notin_([c.id for c in our_components])  # exclude our own
+     ).all()
+
+    if not matching_components:
+        # return our components with empty common lists
+        return _build_empty_response(our_components)
+
+    matched_comp_ids  = [r.id for r in matching_components]
+    matched_part_ids  = [r.part_id for r in matching_components]
+
+    # ------------------------------------------------------------------ #
+    # 4. Batch fetch allocations for all matched components
+    # ------------------------------------------------------------------ #
+    allocation_query = db.query(Allocation).filter(
+        Allocation.component_id.in_(matched_comp_ids),
+        Allocation.part_id.in_(matched_part_ids)
+    )
+    allocations = filter_by_month(allocation_query, Allocation, month).all()
+
+    # (component_id, part_id) → allocation
+    alloc_map = {
+        (a.component_id, a.part_id): a
+        for a in allocations
+    }
+
+    # ------------------------------------------------------------------ #
+    # 5. Batch fetch inventory for all matched components
+    #    (primary supplier stock only — same logic as original API)
+    # ------------------------------------------------------------------ #
+    inventory_query = db.query(
+        Inventory.component_id,
+        Inventory.supplier_id,
+        Inventory.stock,
+        Inventory.last_updated
+    ).filter(Inventory.component_id.in_(matched_comp_ids))
+
+    inventory_records = filter_by_month(inventory_query, Inventory, month).all()
+
+    # component_id → { supplier_id: stock }
+    inv_map = defaultdict(dict)
+    for inv in inventory_records:
+        inv_map[inv.component_id][inv.supplier_id] = {
+            "stock": float(inv.stock),
+            "last_updated": inv.last_updated.isoformat() if inv.last_updated else None
+        }
+
+    # ------------------------------------------------------------------ #
+    # 6. Group matched components by sap_code in memory
+    # ------------------------------------------------------------------ #
+    common_by_sap = defaultdict(list)  # sap_code → [matched rows]
+    for row in matching_components:
+        alloc    = alloc_map.get((row.id, row.part_id))
+        pri_inv  = inv_map.get(row.id, {}).get(row.supplier_id, {})
+
+        common_by_sap[row.sap_code].append({
+            "component_id":     row.id,
+            "component_name":   row.component_name,
+            "sap_code":         row.sap_code,
+            "part_id":          row.part_id,
+            "part_name":        row.part_name,
+            "part_code":        row.part_code,
+            "customer_id":      row.customer_id,
+            "customer_name":    row.customer_name,
+            "quantity_per_part": float(row.quantity_per_part),
+            "allocation": {
+                "allocation_id":  alloc.id,
+                "required_qty":   float(alloc.required_qty),
+                "allocated_qty":  float(alloc.allocated_qty),
+                "shortage_qty":   float(alloc.shortage_qty),
+                "status":         alloc.status
+            } if alloc else None,
+            "inventory_stock":  pri_inv.get("stock", 0.0),
+            "last_updated":     pri_inv.get("last_updated")
+        })
+
+    # ------------------------------------------------------------------ #
+    # 7. Build final response — one entry per our component
+    # ------------------------------------------------------------------ #
+    result = []
+    for comp in our_components:
+        common = common_by_sap.get(comp.sap_code, [])
+
+        # unique customers where this component is also used
+        shared_customers = list({
+            c["customer_name"] for c in common
+        })
+
+        # how many of the common usages have a shortage
+        shortage_count = sum(
+            1 for c in common
+            if c["allocation"] and c["allocation"]["shortage_qty"] > 0
+        )
+
+        result.append({
+            "component_id":     comp.id,
+            "component_name":   comp.name,
+            "sap_code":         comp.sap_code,
+            "uom":              comp.uom,
+            "quantity_per_part": float(comp.quantity_per_part),
+            "is_common":        len(common) > 0,
+            "common_count":     len(common),
+            "shared_customers": shared_customers,
+            "shortage_count":   shortage_count,   # how many common usages are under shortage
+            "common_in":        common
+        })
+
+    return result
+
+
+# ------------------------------------------------------------------ #
+# helper for when no matches found
+# ------------------------------------------------------------------ #
+def _build_empty_response(components):
+    return [
+        {
+            "component_id":      comp.id,
+            "component_name":    comp.name,
+            "sap_code":          comp.sap_code,
+            "uom":               comp.uom,
+            "quantity_per_part": float(comp.quantity_per_part),
+            "is_common":         False,
+            "common_count":      0,
+            "shared_customers":  [],
+            "shortage_count":    0,
+            "common_in":         []
+        }
+        for comp in components
+    ]
+
+
+
+# ================================================================== #
+# API 1 — Overview stat cards
+# GET /api/suppliers/overview
+# ================================================================== #
+@app.get("/api/suppliers/overview")
+def get_suppliers_overview(
+    month: Optional[str] = Query(None),
+    db: Session = Depends(get_db)
+):
+    # All suppliers
+    suppliers = db.query(Supplier).all()
+    supplier_ids = [s.id for s in suppliers]
+    supplier_map = {s.id: s.name for s in suppliers}
+
+    # Latest performance per supplier (most recent date per supplier)
+    latest_perf_subq = db.query(
+        SupplierPerformance.supplier_id,
+        func.max(SupplierPerformance.date).label("max_date")
+    ).group_by(SupplierPerformance.supplier_id).subquery()
+
+    latest_perfs = db.query(SupplierPerformance).join(
+        latest_perf_subq,
+        (SupplierPerformance.supplier_id == latest_perf_subq.c.supplier_id) &
+        (SupplierPerformance.date == latest_perf_subq.c.max_date)
+    ).all()
+
+    total     = len(suppliers)
+    avg_quality  = round(sum(p.quality_score  for p in latest_perfs) / len(latest_perfs), 2) if latest_perfs else 0
+    avg_delivery = round(sum(p.delivery_score for p in latest_perfs) / len(latest_perfs), 2) if latest_perfs else 0
+    avg_risk     = round(sum(p.risk_score     for p in latest_perfs) / len(latest_perfs), 2) if latest_perfs else 0
+    avg_ontime   = round(sum(p.ontime_percentage for p in latest_perfs) / len(latest_perfs), 2) if latest_perfs else 0
+
+    RISK_THRESHOLD = 60  # anything below = at risk
+    at_risk = [
+        {
+            "supplier_id":   p.supplier_id,
+            "supplier_name": supplier_map.get(p.supplier_id),
+            "risk_score":    float(p.risk_score)
+        }
+        for p in latest_perfs if float(p.risk_score) < RISK_THRESHOLD
+    ]
+
+    return {
+        "total_suppliers":    total,
+        "avg_quality_score":  avg_quality,
+        "avg_delivery_score": avg_delivery,
+        "avg_risk_score":     avg_risk,
+        "avg_ontime_pct":     avg_ontime,
+        "at_risk_count":      len(at_risk),
+        "at_risk_suppliers":  at_risk,
+        "suppliers": [
+            {"id": s.id, "name": s.name} for s in suppliers
+        ]
+    }
+
+
+# ================================================================== #
+# API 2 — Performance trends + radar data
+# GET /api/suppliers/performance-trends?month=2026-03
+# ================================================================== #
+@app.get("/api/suppliers/performance-trends")
+def get_performance_trends(
+    month: Optional[str] = Query(None),
+    supplier_ids: Optional[str] = Query(None),  # comma-separated: "1,2,3"
+    db: Session = Depends(get_db)
+):
+    query = db.query(SupplierPerformance).join(
+        Supplier, SupplierPerformance.supplier_id == Supplier.id
+    )
+
+    # filter by specific suppliers if passed
+    if supplier_ids:
+        ids = [int(i) for i in supplier_ids.split(",")]
+        query = query.filter(SupplierPerformance.supplier_id.in_(ids))
+
+    # filter by month range — show last 6 months if no month passed
+    if month:
+        year, mon = map(int, month.split("-"))
+        from datetime import date
+        start = date(year, mon, 1)
+        end   = date(year, mon, 28)  # safe upper bound
+        query = query.filter(
+            SupplierPerformance.date >= start,
+            SupplierPerformance.date <= end
+        )
+
+    records = query.order_by(
+        SupplierPerformance.supplier_id,
+        SupplierPerformance.date
+    ).all()
+
+    suppliers = db.query(Supplier).all()
+    supplier_map = {s.id: s.name for s in suppliers}
+
+    # --- Trend data: grouped by supplier for line chart ---
+    trend_map = defaultdict(list)
+    for r in records:
+        trend_map[r.supplier_id].append({
+            "date":             str(r.date),
+            "quality_score":    float(r.quality_score),
+            "delivery_score":   float(r.delivery_score),
+            "risk_score":       float(r.risk_score),
+            "ontime_percentage": float(r.ontime_percentage)
+        })
+
+    trends = [
+        {
+            "supplier_id":   sid,
+            "supplier_name": supplier_map.get(sid, "Unknown"),
+            "data":          data_points
+        }
+        for sid, data_points in trend_map.items()
+    ]
+
+    # --- Radar data: latest scores per supplier for radar chart ---
+    latest_by_supplier = {}
+    for r in records:
+        # keep latest date per supplier
+        if r.supplier_id not in latest_by_supplier or \
+           r.date > latest_by_supplier[r.supplier_id].date:
+            latest_by_supplier[r.supplier_id] = r
+
+    radar = [
+        {
+            "supplier_id":      sid,
+            "supplier_name":    supplier_map.get(sid, "Unknown"),
+            "quality_score":    float(r.quality_score),
+            "delivery_score":   float(r.delivery_score),
+            "risk_score":       float(r.risk_score),
+            "ontime_percentage": float(r.ontime_percentage),
+            # composite = simple average of all 4
+            "composite_score":  round(
+                (float(r.quality_score) + float(r.delivery_score) +
+                 float(r.risk_score) + float(r.ontime_percentage)) / 4, 2
+            )
+        }
+        for sid, r in latest_by_supplier.items()
+    ]
+
+    return {
+        "trends": trends,   # → line chart
+        "radar":  radar     # → radar chart
+    }
+
+
+# ================================================================== #
+# API 3 — Allocation + shortage summary per supplier
+# GET /api/suppliers/allocation-summary?month=2026-03
+# ================================================================== #
+@app.get("/api/suppliers/allocation-summary")
+def get_allocation_summary(
+    month: Optional[str] = Query(None),
+    db: Session = Depends(get_db)
+):
+    suppliers    = db.query(Supplier).all()
+    supplier_map = {s.id: s.name for s in suppliers}
+
+    # All allocations filtered by month
+    alloc_query = db.query(Allocation)
+    alloc_query = filter_by_month(alloc_query, Allocation, month)
+    allocations = alloc_query.all()
+
+    # All inventory filtered by month
+    inv_query = db.query(
+        Inventory.supplier_id,
+        Inventory.component_id,
+        Inventory.stock
+    )
+    inv_query    = filter_by_month(inv_query, Inventory, month)
+    inventories  = inv_query.all()
+
+    # Components count per supplier
+    components   = db.query(Component).all()
+    comp_count   = defaultdict(set)   # supplier_id → set of component_ids
+    for c in components:
+        if c.supplier_id:
+            comp_count[c.supplier_id].add(c.id)
+
+    # Aggregate allocation per supplier
+    alloc_agg = defaultdict(lambda: {
+        "total_required":  0.0,
+        "total_allocated": 0.0,
+        "total_shortage":  0.0,
+        "status_counts":   {"green": 0, "yellow": 0, "red": 0}
+    })
+    for a in allocations:
+        sid = a.supplier_id
+        alloc_agg[sid]["total_required"]  += float(a.required_qty  or 0)
+        alloc_agg[sid]["total_allocated"] += float(a.allocated_qty or 0)
+        alloc_agg[sid]["total_shortage"]  += float(a.shortage_qty  or 0)
+        status = (a.status or "red").lower()
+        if status in alloc_agg[sid]["status_counts"]:
+            alloc_agg[sid]["status_counts"][status] += 1
+
+    # Aggregate stock per supplier
+    stock_agg = defaultdict(float)
+    for inv in inventories:
+        stock_agg[inv.supplier_id] += float(inv.stock or 0)
+
+    # Build response
+    result = []
+    total_shortage_all = sum(v["total_shortage"] for v in alloc_agg.values())
+
+    for s in suppliers:
+        agg   = alloc_agg.get(s.id, {
+            "total_required": 0.0, "total_allocated": 0.0,
+            "total_shortage": 0.0, "status_counts": {"green": 0, "yellow": 0, "red": 0}
+        })
+        stock = stock_agg.get(s.id, 0.0)
+        shortage = agg["total_shortage"]
+
+        result.append({
+            "supplier_id":        s.id,
+            "supplier_name":      s.name,
+            "total_stock":        round(stock, 2),
+            "components_supplied": len(comp_count.get(s.id, set())),
+            "total_required":     round(agg["total_required"],  2),
+            "total_allocated":    round(agg["total_allocated"], 2),
+            "total_shortage":     round(shortage, 2),
+            "fulfillment_rate":   round(
+                (agg["total_allocated"] / agg["total_required"] * 100)
+                if agg["total_required"] > 0 else 100.0, 2
+            ),
+            "shortage_share_pct": round(                        # → donut slice size
+                (shortage / total_shortage_all * 100)
+                if total_shortage_all > 0 else 0.0, 2
+            ),
+            "status_counts":      agg["status_counts"]          # → stacked bar
+        })
+
+    # sort by shortage descending — worst suppliers first
+    result.sort(key=lambda x: x["total_shortage"], reverse=True)
+    return result
+
+
+# ================================================================== #
+# API 4 — Leaderboard + heatmap + component coverage
+# GET /api/suppliers/leaderboard?month=2026-03
+# ================================================================== #
+@app.get("/api/suppliers/leaderboard")
+def get_supplier_leaderboard(
+    month: Optional[str] = Query(None),
+    db: Session = Depends(get_db)
+):
+    suppliers    = db.query(Supplier).all()
+    supplier_map = {s.id: s.name for s in suppliers}
+
+    # Latest perf this month
+    perf_query = db.query(SupplierPerformance)
+    perf_query = filter_by_month(perf_query, SupplierPerformance, month)
+    curr_perfs = perf_query.all()
+
+    # Previous month perf for delta calculation
+    prev_perfs = []
+    if month:
+        year, mon = map(int, month.split("-"))
+        prev_mon  = 12 if mon == 1 else mon - 1
+        prev_year = year - 1 if mon == 1 else year
+        prev_month_str = f"{prev_year}-{prev_mon:02d}"
+        prev_query = db.query(SupplierPerformance)
+        prev_query = filter_by_month(prev_query, SupplierPerformance, prev_month_str)
+        prev_perfs = prev_query.all()
+
+    # Component count per supplier (for bubble/bar chart)
+    components   = db.query(Component).all()
+    comp_by_sup  = defaultdict(set)
+    for c in components:
+        if c.supplier_id:
+            comp_by_sup[c.supplier_id].add(c.id)
+
+    # Map prev scores
+    prev_map = defaultdict(list)
+    for p in prev_perfs:
+        prev_map[p.supplier_id].append(p)
+
+    def composite(p):
+        return round(
+            (float(p.quality_score) + float(p.delivery_score) +
+             float(p.risk_score) + float(p.ontime_percentage)) / 4, 2
+        )
+
+    def prev_composite(sid):
+        records = prev_map.get(sid, [])
+        if not records:
+            return None
+        return round(sum(composite(p) for p in records) / len(records), 2)
+
+    # Group current by supplier → average if multiple records in month
+    curr_map = defaultdict(list)
+    for p in curr_perfs:
+        curr_map[p.supplier_id].append(p)
+
+    leaderboard = []
+    heatmap     = []
+
+    for s in suppliers:
+        records = curr_map.get(s.id, [])
+        if not records:
+            continue
+
+        avg_quality  = round(sum(float(p.quality_score)       for p in records) / len(records), 2)
+        avg_delivery = round(sum(float(p.delivery_score)       for p in records) / len(records), 2)
+        avg_risk     = round(sum(float(p.risk_score)           for p in records) / len(records), 2)
+        avg_ontime   = round(sum(float(p.ontime_percentage)    for p in records) / len(records), 2)
+        comp_score   = round((avg_quality + avg_delivery + avg_risk + avg_ontime) / 4, 2)
+        prev_score   = prev_composite(s.id)
+        delta        = round(comp_score - prev_score, 2) if prev_score is not None else None
+
+        leaderboard.append({
+            "supplier_id":        s.id,
+            "supplier_name":      s.name,
+            "composite_score":    comp_score,
+            "delta_vs_last_month": delta,       # +/- change → show arrow up/down
+            "trend":              "up" if delta and delta > 0 else
+                                  "down" if delta and delta < 0 else "flat",
+            "components_count":   len(comp_by_sup.get(s.id, set()))
+        })
+
+        # heatmap row — each score mapped to a colour band for the UI
+        def band(score):
+            if score >= 80:   return "green"
+            elif score >= 60: return "yellow"
+            else:             return "red"
+
+        heatmap.append({
+            "supplier_id":    s.id,
+            "supplier_name":  s.name,
+            "quality":        {"value": avg_quality,  "band": band(avg_quality)},
+            "delivery":       {"value": avg_delivery, "band": band(avg_delivery)},
+            "risk":           {"value": avg_risk,     "band": band(avg_risk)},
+            "ontime":         {"value": avg_ontime,   "band": band(avg_ontime)},
+            "composite":      {"value": comp_score,   "band": band(comp_score)},
+        })
+
+    # sort leaderboard best → worst
+    leaderboard.sort(key=lambda x: x["composite_score"], reverse=True)
+    for i, row in enumerate(leaderboard):
+        row["rank"] = i + 1
+
+    # component coverage — for bubble/bar chart
+    coverage = [
+        {
+            "supplier_id":      s.id,
+            "supplier_name":    s.name,
+            "components_count": len(comp_by_sup.get(s.id, set()))
+        }
+        for s in suppliers
+    ]
+    coverage.sort(key=lambda x: x["components_count"], reverse=True)
+
+    return {
+        "leaderboard": leaderboard,   # → ranked list with delta arrows
+        "heatmap":     heatmap,       # → color-coded score table
+        "coverage":    coverage       # → bar/bubble chart
+    }
 
 if __name__ == "__main__":
     import uvicorn
